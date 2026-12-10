@@ -309,30 +309,168 @@ export default function AdminHomePage() {
     return { items: result.items as Array<{ name: string; price: number; category_name: string }>, pages: Number(document.numPages), confidence, failedPages };
   }
 
-  async function extractPdf(file?: File) {
-    setPdfBusy(true); setPdfProgress("جارٍ فحص ملف PDF..."); setError(""); setNotice(""); setPdfItems([]);
-    try {
-      const form = new FormData();
-      if (file) form.set("file", file);
-      else form.set("url", "https://www.bella-roses.com/assets/menu/bella-roses-menu.pdf?v=20261129-1");
-      const response = await fetch("/api/admin/menu-import", { method: "POST", body: form });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error ?? "تعذّر استخراج الأصناف من الملف.");
-
-      // OCR every page and merge with embedded PDF text. This catches scanned
-      // pages and layouts whose reading order defeats the native text layer.
-      const ocr = await runPdfOcr(file);
-      const combined = [
-        ...((result.items ?? []) as Array<{ name: string; price: number; category_name: string }>),
-        ...ocr.items,
-      ];
-      const seen = new Set<string>();
-      const parsed = combined.filter(item => {
-        const key = `${item.name.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase()}|${item.price}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
+  async function parseStructuredMenuFile(file: File): Promise<Array<{ name: string; price: number; category_name: string }>> {
+    const normalizeHeader = (value: string) => value.normalize("NFKC").toLocaleLowerCase()
+      .replace(/[\u064B-\u065F\u0670ـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي")
+      .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+    const findColumns = (headers: string[]) => {
+      const normalized = headers.map(normalizeHeader);
+      const find = (aliases: string[]) => normalized.findIndex(header => aliases.some(alias => header === normalizeHeader(alias) || header.includes(normalizeHeader(alias))));
+      const name = find(["اسم المنتج", "اسم الصنف", "اسم الوجبة", "المنتج", "الصنف", "product name", "item name", "product", "item", "name"]);
+      const price = find(["السعر", "سعر", "price", "cost"]);
+      const category = find(["التصنيف", "القسم", "الفئة", "نوع المنتج", "category", "section", "group"]);
+      if (name < 0 || price < 0 || category < 0) throw new Error("لم أتعرف على أعمدة الملف. يجب أن يحتوي الصف الأول على: اسم المنتج، السعر، التصنيف.");
+      return { name, price, category };
+    };
+    const normalizePrice = (value: string) => {
+      const digits = value.replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+        .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+        .replace(/[٬،]/g, "").replace(/٫/g, ".").replace(/[^\d.,-]/g, "").replace(/,(?=\d{3}(?:\D|$))/g, "");
+      return Number(digits.replace(",", "."));
+    };
+    const toItems = (rows: string[][]) => {
+      const headerIndex = rows.findIndex(row => {
+        const normalized = row.map(normalizeHeader);
+        return normalized.some(value => ["اسم المنتج", "اسم الصنف", "product name", "item name", "name"].some(alias => value === normalizeHeader(alias))) &&
+          normalized.some(value => ["السعر", "price"].some(alias => value === normalizeHeader(alias))) &&
+          normalized.some(value => ["التصنيف", "القسم", "category", "section"].some(alias => value === normalizeHeader(alias)));
       });
+      if (headerIndex < 0) throw new Error("لم أجد صف العناوين الثلاثة (اسم المنتج، السعر، التصنيف) في الملف.");
+      const columns = findColumns(rows[headerIndex]);
+      const items = rows.slice(headerIndex + 1).map(row => {
+        const name = (row[columns.name] ?? "").trim();
+        const priceText = (row[columns.price] ?? "").trim();
+        const category_name = (row[columns.category] ?? "").trim();
+        const price = normalizePrice(priceText);
+        if (!name && !priceText && !category_name) return null;
+        if (!name || !priceText || !category_name || !Number.isFinite(price) || price <= 0) return null;
+        return { name, price, category_name };
+      }).filter((item): item is { name: string; price: number; category_name: string } => Boolean(item));
+      if (!items.length) throw new Error("تم العثور على الجدول لكن لم أجد صفوفًا مكتملة بأسماء وأسعار وتصنيفات صحيحة.");
+      if (items.length > 500) throw new Error("الملف يحتوي على أكثر من 500 منتج. قسّمه إلى ملفات أصغر.");
+      return items;
+    };
+    const parseDelimited = (text: string) => {
+      const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).filter(line => line.trim());
+      const first = lines.find(line => !/^\s*\|?\s*:?-{3,}/.test(line)) ?? "";
+      const delimiter = first.includes("|") ? "|" : first.includes("\t") ? "\t" :
+        (first.match(/;/g)?.length ?? 0) > (first.match(/,/g)?.length ?? 0) ? ";" : ",";
+      const rows: string[][] = [];
+      for (const line of lines) {
+        if (/^\s*\|?\s*:?-{3,}/.test(line)) continue;
+        const cells: string[] = [];
+        let value = "", quoted = false;
+        for (let index = 0; index < line.length; index += 1) {
+          const char = line[index];
+          if (char === '"' && line[index + 1] === '"' && quoted) { value += '"'; index += 1; }
+          else if (char === '"') quoted = !quoted;
+          else if (char === delimiter && !quoted) { cells.push(value.trim()); value = ""; }
+          else value += char;
+        }
+        cells.push(value.trim());
+        if (delimiter === "|" && cells[0] === "") cells.shift();
+        if (delimiter === "|" && cells[cells.length - 1] === "") cells.pop();
+        rows.push(cells);
+      }
+      return rows;
+    };
+    if (/\.xlsx$/i.test(file.name)) {
+      const buffer = await file.arrayBuffer();
+      const view = new DataView(buffer);
+      const bytes = new Uint8Array(buffer);
+      let endRecord = -1;
+      for (let offset = Math.max(0, bytes.length - 65557); offset <= bytes.length - 22; offset += 1) {
+        if (view.getUint32(offset, true) === 0x06054b50) endRecord = offset;
+      }
+      if (endRecord < 0) throw new Error("ملف Excel غير صالح أو تالف.");
+      const entries = new Map<string, { method: number; size: number; offset: number }>();
+      const count = view.getUint16(endRecord + 10, true);
+      let cursor = view.getUint32(endRecord + 16, true);
+      for (let index = 0; index < count; index += 1) {
+        if (view.getUint32(cursor, true) !== 0x02014b50) break;
+        const method = view.getUint16(cursor + 10, true);
+        const size = view.getUint32(cursor + 20, true);
+        const nameLength = view.getUint16(cursor + 28, true);
+        const extraLength = view.getUint16(cursor + 30, true);
+        const commentLength = view.getUint16(cursor + 32, true);
+        const localOffset = view.getUint32(cursor + 42, true);
+        const name = new TextDecoder().decode(bytes.slice(cursor + 46, cursor + 46 + nameLength));
+        entries.set(name, { method, size, offset: localOffset });
+        cursor += 46 + nameLength + extraLength + commentLength;
+      }
+      const readEntry = async (path: string) => {
+        const entry = entries.get(path);
+        if (!entry) return "";
+        const offset = entry.offset;
+        const nameLength = view.getUint16(offset + 26, true);
+        const extraLength = view.getUint16(offset + 28, true);
+        const dataStart = offset + 30 + nameLength + extraLength;
+        const compressed = bytes.slice(dataStart, dataStart + entry.size);
+        if (entry.method === 0) return new TextDecoder().decode(compressed);
+        if (entry.method !== 8) throw new Error("صيغة ضغط ملف Excel غير مدعومة.");
+        const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        return await new Response(stream).text();
+      };
+      const sharedXml = await readEntry("xl/sharedStrings.xml");
+      const shared = sharedXml ? Array.from(new DOMParser().parseFromString(sharedXml, "application/xml").getElementsByTagNameNS("*", "si"))
+        .map(si => Array.from(si.getElementsByTagNameNS("*", "t")).map(node => node.textContent ?? "").join("")) : [];
+      const sheetPath = [...entries.keys()].filter(path => /^xl\/worksheets\/sheet\d+\.xml$/.test(path)).sort()[0];
+      if (!sheetPath) throw new Error("ملف Excel لا يحتوي على ورقة بيانات قابلة للقراءة.");
+      const sheetXml = await readEntry(sheetPath);
+      const document = new DOMParser().parseFromString(sheetXml, "application/xml");
+      const rows = Array.from(document.getElementsByTagNameNS("*", "row")).map(row => {
+        const values: string[] = [];
+        Array.from(row.getElementsByTagNameNS("*", "c")).forEach(cell => {
+          const reference = cell.getAttribute("r") ?? "A1";
+          const letters = reference.replace(/[0-9]/g, "");
+          const columnIndex = Array.from(letters).reduce((total, letter) => total * 26 + letter.toUpperCase().charCodeAt(0) - 64, 0) - 1;
+          const type = cell.getAttribute("t");
+          const value = cell.getElementsByTagNameNS("*", "v")[0]?.textContent ?? "";
+          if (type === "s") values[columnIndex] = shared[Number(value)] ?? "";
+          else if (type === "inlineStr") values[columnIndex] = Array.from(cell.getElementsByTagNameNS("*", "t")).map(node => node.textContent ?? "").join("");
+          else values[columnIndex] = value;
+        });
+        return values;
+      });
+      return toItems(rows);
+    }
+    if (!/\.(csv|tsv|txt)$/i.test(file.name)) throw new Error("ارفع ملف PDF أو Excel بصيغة XLSX أو CSV أو TSV.");
+    return toItems(parseDelimited(await file.text()));
+  }
+
+  async function extractPdf(file?: File) {
+    setPdfBusy(true); setPdfProgress("جارٍ فحص ملف المنيو..."); setError(""); setNotice(""); setPdfItems([]);
+    try {
+      let parsed: Array<{ name: string; price: number; category_name: string }>;
+      let confidence = 100;
+      let pages = 1;
+      let failedPages: number[] = [];
+      if (file && !/\.pdf$/i.test(file.name)) {
+        setPdfProgress("جارٍ قراءة أعمدة اسم المنتج والسعر والتصنيف...");
+        parsed = await parseStructuredMenuFile(file);
+      } else {
+        const form = new FormData();
+        if (file) form.set("file", file);
+        else form.set("url", "https://www.bella-roses.com/assets/menu/bella-roses-menu.pdf?v=20261129-1");
+        const response = await fetch("/api/admin/menu-import", { method: "POST", body: form });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error ?? "تعذّر استخراج الأصناف من الملف.");
+        const ocr = await runPdfOcr(file);
+        const combined = [
+          ...((result.items ?? []) as Array<{ name: string; price: number; category_name: string }>),
+          ...ocr.items,
+        ];
+        const seen = new Set<string>();
+        parsed = combined.filter(item => {
+          const key = item.name.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase() + "|" + item.price;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        confidence = ocr.confidence;
+        pages = ocr.pages;
+        failedPages = ocr.failedPages;
+      }
       const normalizeName = (value: string) => value.normalize("NFKC").toLocaleLowerCase()
         .replace(/[\u064B-\u065F\u0670ـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي")
         .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
@@ -382,7 +520,7 @@ export default function AdminHomePage() {
         const categoryMatch = inferCategory(item);
         const duplicate = products.some(product => similarName(product.name_ar, item.name) || similarName(product.name_en, item.name));
         const suspiciousPrice = !Number.isFinite(item.price) || item.price < 1 || item.price > 1000;
-        const reviewReason = ocr.confidence < 75 ? "ثقة OCR منخفضة — راجع الاسم والسعر" :
+        const reviewReason = confidence < 75 ? "ثقة OCR منخفضة — راجع الاسم والسعر" :
           suspiciousPrice ? "السعر خارج النطاق المعتاد — راجعه قبل الاستيراد" :
           !categoryMatch ? "تعذّر تحديد التصنيف بثقة" : "";
         const reviewRequired = Boolean(reviewReason);
@@ -390,11 +528,13 @@ export default function AdminHomePage() {
           selected: !duplicate && !reviewRequired, duplicate, reviewRequired, reviewReason };
       });
       setPdfItems(mapped);
-      const failedNotice = ocr.failedPages.length ? ` تعذرت قراءة الصفحات: ${ocr.failedPages.join("، ")}.` : "";
-      setNotice(`اكتمل فحص ${ocr.pages} صفحة. متوسط ثقة OCR: ${ocr.confidence}٪. تم استخراج ${mapped.length} صفًا مرشحًا؛ راجع العناصر المحددة وغير المحددة قبل الحفظ.${failedNotice}`);
+      setPdfItems(mapped);
+      const failedNotice = failedPages.length ? " تعذرت قراءة الصفحات: " + failedPages.join("، ") + "." : "";
+      const sourceNotice = file && !/\.pdf$/i.test(file.name) ? "تمت قراءة صفوف الجدول مباشرةً دون OCR." : "متوسط ثقة OCR: " + confidence + "٪.";
+      setNotice("اكتمل تحليل " + pages + " ملف/صفحة. " + sourceNotice + " تم استخراج " + mapped.length + " صفًا؛ راجع الجدول قبل الحفظ." + failedNotice);
       setPdfProgress("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "تعذّر قراءة ملف PDF.");
+      setError(err instanceof Error ? err.message : "تعذّرت قراءة ملف المنيو.");
       setPdfProgress("");
     } finally {
       setPdfBusy(false);
@@ -489,9 +629,9 @@ export default function AdminHomePage() {
           <button className={tab === "categories" ? "active" : ""} onClick={() => { setTab("categories"); setShowForm(false); setSearch(""); setError(""); }}>التصنيفات</button>
         </div>
         {tab === "products" ? <>
-          <input ref={pdfInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void extractPdf(file); }} />
+          <input ref={pdfInputRef} type="file" accept="application/pdf,.pdf,.xlsx,.csv,.tsv,.txt" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void extractPdf(file); }} />
           <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => void extractPdf()}>{pdfBusy ? "جارٍ قراءة المنيو..." : "⇧ استيراد من رابط المنيو"}</button>
-          <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => pdfInputRef.current?.click()}>رفع ملف PDF</button>
+          <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => pdfInputRef.current?.click()}>رفع ملف جدول أو PDF</button>
         </> : null}
         <button className="admin-primary-button" onClick={startNew}>＋ إضافة {tab === "products" ? "منتج" : "تصنيف"}</button>
       </div>
