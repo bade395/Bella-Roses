@@ -28,6 +28,24 @@ type ProductRow = {
   sort_order?: number;
 };
 
+const PRODUCT_PHOTOS: Record<string, string[]> = {
+  "73aeb27d-bb8f-4659-88e3-d5028fed55ba": ["photo-1509042239860-f550ce710b93", "photo-1495474472287-4d71bcdd2085", "photo-1442512595331-e89e73853f31", "photo-1511920170033-f8396924c348", "photo-1521017432531-fbd92d768814"],
+  "465c551d-7922-4d86-8ea0-b7bbccb1b688": ["photo-1563805042-7684c019e1cb", "photo-1497034825429-c343d7c6a68f", "photo-1501446529957-6226bd447c46"],
+  "d29dd9cb-c5f9-4acc-8a6c-e6a3e03eef67": ["photo-1461023058943-07fcbe16d735", "photo-1517701604599-bb29b565090c", "photo-1551030173-122aabc4489c", "photo-1517701550927-30cf4ba1dba5"],
+  "a3ac804b-bb11-4627-9916-af570a734f85": ["photo-1572490122747-3968b75cc699", "photo-1577805947697-89e18249d767", "photo-1553787499-6f9133860278"],
+  "888a7a3a-93a0-4f53-b91d-7a913ffa6ffd": ["photo-1544145945-f90425340c7e", "photo-1551024709-8f23befc6f87", "photo-1513558161293-cdaf765edfd47"],
+  "bc13b6d6-0968-4323-8c34-67a6c0f784cd": ["photo-1600271886742-f049cd451bba", "photo-1622597467836-f3285f2131b8", "photo-1613478223719-2ab802602423"],
+  "7c69fcfc-69c5-43f6-9287-789f36cf61d7": ["photo-1532634896-26909d0d4b6e", "photo-1543255006-d6395b6f1171", "photo-1527761939622-9112f0d5e6a5"],
+};
+
+function getProductPhoto(product: ProductRow): string {
+  const photos = PRODUCT_PHOTOS[product.category_id] ?? PRODUCT_PHOTOS["73aeb27d-bb8f-4659-88e3-d5028fed55ba"];
+  let hash = 0;
+  for (let index = 0; index < product.$id.length; index += 1) hash = (hash * 31 + product.$id.charCodeAt(index)) >>> 0;
+  const photo = photos[hash % photos.length];
+  return `https://images.unsplash.com/${photo}?auto=format&fit=crop&w=1000&q=85`;
+}
+
 export default function Home() {
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [products, setProducts] = useState<ProductRow[]>([]);
@@ -270,7 +288,7 @@ export default function Home() {
                 <div className="product-placeholder">
                   {product.image_id ? (
                     <Image
-                      src={product.image_id.startsWith("http") ? product.image_id : `${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/menu_images/files/${encodeURIComponent(product.image_id)}/view?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}`}
+                      src={product.image_id ? (product.image_id.startsWith("http") ? product.image_id : `${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/menu_images/files/${encodeURIComponent(product.image_id)}/view?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}`) : getProductPhoto(product)}
                       alt={product.name_ar}
                       fill
                       sizes="(max-width: 420px) 100vw, (max-width: 760px) 50vw, 33vw"
