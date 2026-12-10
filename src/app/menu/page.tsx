@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 
 type CategoryRow = {
   $id: string;
@@ -286,16 +285,16 @@ export default function Home() {
             {visibleProducts.map((product) => (
               <article className="product-card" key={product.$id}>
                 <div className="product-placeholder">
-                  <Image
+                  <img
                     src={product.image_id
                       ? (product.image_id.startsWith("http")
                         ? product.image_id
                         : `${process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT}/storage/buckets/menu_images/files/${encodeURIComponent(product.image_id)}/view?project=${process.env.NEXT_PUBLIC_APPWRITE_PROJECT_ID}`)
                       : getProductPhoto(product)}
                     alt={product.name_ar}
-                    fill
-                    sizes="(max-width: 420px) 100vw, (max-width: 760px) 50vw, 33vw"
-                    unoptimized
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
                   />
                   {product.is_featured ? <small>اختيارنا</small> : null}
                 </div>
