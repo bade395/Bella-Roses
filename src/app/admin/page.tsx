@@ -418,15 +418,20 @@ export default function AdminHomePage() {
       if (!sheetPath) throw new Error("ملف Excel لا يحتوي على ورقة بيانات قابلة للقراءة.");
       const sheetXml = await readEntry(sheetPath);
       const document = new DOMParser().parseFromString(sheetXml, "application/xml");
-      const rows = Array.from(document.getElementsByTagNameNS("*", "row")).map(row =>
-        Array.from(row.getElementsByTagNameNS("*", "c")).map(cell => {
+      const rows = Array.from(document.getElementsByTagNameNS("*", "row")).map(row => {
+        const values: string[] = [];
+        Array.from(row.getElementsByTagNameNS("*", "c")).forEach(cell => {
+          const reference = cell.getAttribute("r") ?? "A1";
+          const letters = reference.replace(/[0-9]/g, "");
+          const columnIndex = Array.from(letters).reduce((total, letter) => total * 26 + letter.toUpperCase().charCodeAt(0) - 64, 0) - 1;
           const type = cell.getAttribute("t");
           const value = cell.getElementsByTagNameNS("*", "v")[0]?.textContent ?? "";
-          if (type === "s") return shared[Number(value)] ?? "";
-          if (type === "inlineStr") return Array.from(cell.getElementsByTagNameNS("*", "t")).map(node => node.textContent ?? "").join("");
-          return value;
-        })
-      );
+          if (type === "s") values[columnIndex] = shared[Number(value)] ?? "";
+          else if (type === "inlineStr") values[columnIndex] = Array.from(cell.getElementsByTagNameNS("*", "t")).map(node => node.textContent ?? "").join("");
+          else values[columnIndex] = value;
+        });
+        return values;
+      });
       return toItems(rows);
     }
     if (!/\.(csv|tsv|txt)$/i.test(file.name)) throw new Error("ارفع ملف PDF أو Excel بصيغة XLSX أو CSV أو TSV.");
@@ -515,7 +520,7 @@ export default function AdminHomePage() {
         const categoryMatch = inferCategory(item);
         const duplicate = products.some(product => similarName(product.name_ar, item.name) || similarName(product.name_en, item.name));
         const suspiciousPrice = !Number.isFinite(item.price) || item.price < 1 || item.price > 1000;
-        const reviewReason = ocr.confidence < 75 ? "ثقة OCR منخفضة — راجع الاسم والسعر" :
+        const reviewReason = confidence < 75 ? "ثقة OCR منخفضة — راجع الاسم والسعر" :
           suspiciousPrice ? "السعر خارج النطاق المعتاد — راجعه قبل الاستيراد" :
           !categoryMatch ? "تعذّر تحديد التصنيف بثقة" : "";
         const reviewRequired = Boolean(reviewReason);
