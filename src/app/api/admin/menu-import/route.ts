@@ -25,7 +25,7 @@ function parseMenuLines(text: string) {
       continue;
     }
     const price = Number(match[1].replace(",", "."));
-    const name = line.slice(0, match.index! + match[0].length - match[0].length + match.index! >= 0 ? match.index! : 0).trim()
+    const name = line.slice(0, line.lastIndexOf(match[1])).trim()
       .replace(/[|•·–—-]+$/g, "").trim();
     const cleanName = name.replace(/\s+/g, " ").replace(/[|•·]+/g, " ").trim();
     if (!cleanName || cleanName.length > 160 || !Number.isFinite(price) || price < 0 || price > 1000000) continue;
