@@ -54,7 +54,9 @@ async function appwrite(path: string, init: RequestInit = {}) {
       message: (payload as { message?: string }).message ?? "unknown",
     });
     const error = new Error(response.status === 401 || response.status === 403 ? "APPWRITE_SCOPE" : "APPWRITE_REQUEST");
-    (error as Error & { status?: number }).status = response.status;
+    (error as Error & { status?: number; detail?: string; type?: string }).status = response.status;
+    (error as Error & { detail?: string }).detail = typeof (payload as { message?: unknown }).message === "string" ? String((payload as { message: string }).message).slice(0, 240) : "";
+    (error as Error & { type?: string }).type = typeof (payload as { type?: unknown }).type === "string" ? String((payload as { type: string }).type).slice(0, 80) : "";
     throw error;
   }
   return payload as Record<string, unknown>;
@@ -67,7 +69,12 @@ function handleError(error: unknown) {
   if (error instanceof Error && error.message === "APPWRITE_SCOPE") {
     return jsonError("مفتاح Appwrite لا يملك صلاحيات قراءة وكتابة جداول القائمة.", 503);
   }
-  console.error("Admin menu API error", error);
+  const detail = error instanceof Error ? (error as Error & { detail?: string; type?: string }).detail : "";
+  const type = error instanceof Error ? (error as Error & { type?: string }).type : "";
+  console.error("Admin menu API error", { message: error instanceof Error ? error.message : "unknown", type, detail });
+  if (error instanceof Error && error.message === "APPWRITE_REQUEST") {
+    return jsonError(detail ? `رفضت قاعدة البيانات حفظ الصنف: ${detail}` : "رفضت قاعدة البيانات حفظ الصنف. راجع بيانات التصنيف والحقول المطلوبة.", 422);
+  }
   return jsonError("تعذّر تنفيذ العملية. حاول مرة أخرى.", 502);
 }
 
@@ -123,9 +130,6 @@ export async function POST(request: Request) {
     const price = typeof body.price === "number" ? body.price : Number(body.price);
     if (!categoryId || !nameAr || !nameEn) return jsonError("التصنيف والاسم بالعربية والإنجليزية حقول مطلوبة.");
     if (!Number.isFinite(price) || price < 0 || price > 1000000) return jsonError("أدخل سعرًا صحيحًا غير سالب.");
-    const category = await appwrite(`/tablesdb/${DATABASE_ID}/tables/categories/rows/${encodeURIComponent(categoryId)}`);
-    const categoryData = category.data && typeof category.data === "object" ? category.data as Record<string, unknown> : category;
-    if (!category.$id || categoryData.tenant_id !== admin.tenantId || categoryData.is_active === false) return jsonError("التصنيف المحدد غير موجود أو غير نشط.");
     data = {
       tenant_id: admin.tenantId,
       category_id: categoryId,
@@ -142,6 +146,14 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (kind === "products") {
+      const categoryId = String(data.category_id);
+      const category = await appwrite(`/tablesdb/${DATABASE_ID}/tables/categories/rows/${encodeURIComponent(categoryId)}`);
+      const categoryData = category.data && typeof category.data === "object" ? category.data as Record<string, unknown> : category;
+      if (!category.$id || categoryData.tenant_id !== admin.tenantId || categoryData.is_active === false) {
+        return jsonError("التصنيف المحدد غير موجود أو غير نشط لهذا الحساب. حدّث الصفحة واختر التصنيف مرة أخرى.", 422);
+      }
+    }
     const result = await appwrite(`/tablesdb/${DATABASE_ID}/tables/${TABLES[kind]}/rows`, {
       method: "POST",
       body: JSON.stringify({ rowId: randomUUID(), data }),
