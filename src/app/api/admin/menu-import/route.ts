@@ -6,33 +6,131 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_PDF_SIZE = 10 * 1024 * 1024;
-const MAX_ITEMS = 300;
+const MAX_ITEMS = 500;
+
+type MenuRow = { name: string; price: number; category_name: string };
 
 function normalizeDigits(value: string) {
-  return value.replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+  return value
+    .replace(/[٠-٩]/g, digit => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
     .replace(/[۰-۹]/g, digit => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)));
 }
 
-function parseMenuLines(text: string) {
-  const rows: Array<{ name: string; price: number; category_name: string }> = [];
+/** Rebuild each PDF page from positioned text fragments instead of relying on
+ * pdf-parse's default text concatenation, which often merges columns/labels. */
+async function renderPage(page: {
+  getTextContent: (options: { normalizeWhitespace: boolean; disableCombineTextItems: boolean }) => Promise<{
+    items: Array<{ str?: string; transform?: number[]; width?: number }>;
+  }>;
+}) {
+  const content = await page.getTextContent({ normalizeWhitespace: true, disableCombineTextItems: false });
+  const fragments = content.items
+    .filter(item => typeof item.str === "string" && item.str.trim())
+    .map(item => ({
+      text: item.str!.replace(/\s+/g, " ").trim(),
+      x: item.transform?.[4] ?? 0,
+      y: item.transform?.[5] ?? 0,
+    }))
+    .sort((a, b) => b.y - a.y || a.x - b.x);
+
+  const lines: Array<{ y: number; parts: typeof fragments }> = [];
+  for (const fragment of fragments) {
+    let line = lines.find(candidate => Math.abs(candidate.y - fragment.y) <= 2.5);
+    if (!line) {
+      line = { y: fragment.y, parts: [] };
+      lines.push(line);
+    }
+    line.parts.push(fragment);
+  }
+
+  return lines
+    .sort((a, b) => b.y - a.y)
+    .map(line => line.parts.sort((a, b) => a.x - b.x).map(part => part.text).join(" ").replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+function cleanName(value: string) {
+  return value.replace(/[|•·]+/g, " ").replace(/[|•·–—-]+$/g, "")
+    .replace(/\s+/g, " ").replace(/^[\s:：.،,]+|[\s:：.،,]+$/g, "").trim();
+}
+
+function isLikelyCategory(line: string) {
+  if (line.length > 55 || /\d/.test(line)) return false;
+  return /^(المقبلات|السلطات|الأطباق|اطباق|الأطباق الرئيسية|الوجبات|السندوتشات|السندويتشات|البرجر|بيتزا|الباستا|المكرونة|الحلويات|المشروبات|العصائر|القهوة|الشاي|الإضافات|الفطور|الفطار|kids|drinks|desserts|coffee|tea|salads|appetizers|main courses|burgers|pizza|pasta)\b/i.test(line);
+}
+
+function parseMenuLines(text: string): MenuRow[] {
+  const rows: MenuRow[] = [];
   let category = "";
-  const lines = text.replace(/\r/g, "\n").split("\n").map(line => line.replace(/\s+/g, " ").trim()).filter(Boolean);
+  let pendingName = "";
+  const lines = text.replace(/\r/g, "\n").split("\n")
+    .map(line => normalizeDigits(line).replace(/[،]/g, ",").replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+
+  const pricePattern = /(?:^|\s)(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:ر\.?\s?س\.?|SAR|SR|ريال(?:\s?سعودي)?|جنيه|EGP|AED|د\.?\s?إ)?\s*$/i;
+  const leadingPricePattern = /^\s*(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:ر\.?\s?س\.?|SAR|SR|ريال(?:\s?سعودي)?|جنيه|EGP|AED|د\.?\s?إ)?\s*[-|•·:]?\s*(.+)$/i;
+
+  const addRow = (nameValue: string, priceValue: string) => {
+    const name = cleanName(nameValue);
+    const price = Number(priceValue.replace(",", "."));
+    if (!name || name.length > 160 || !Number.isFinite(price) || price <= 0 || price > 1000000) return;
+    if (/^(page|صفحة)\s*\d+/i.test(name)) return;
+    rows.push({ name, price, category_name: category });
+  };
+
   for (const rawLine of lines) {
-    const line = normalizeDigits(rawLine).replace(/[،]/g, ",");
-    const match = line.match(/(?:^|\s)(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:ر\.س|ر\.س\.|SAR|SR|ريال|جنيه|EGP|AED|د\.إ)?\s*$/i);
-    if (!match) {
-      if (line.length <= 90 && !/^\d+$/.test(line) && !/^(page|صفحة)\s*\d+/i.test(line)) category = line;
+    const line = rawLine.replace(/\u00a0/g, " ").trim();
+    if (/^(page|صفحة)\s*\d+$/i.test(line)) continue;
+
+    const leading = line.match(leadingPricePattern);
+    if (leading && leading[2].trim().length >= 2) {
+      addRow(leading[2], leading[1]);
+      pendingName = "";
+      if (rows.length >= MAX_ITEMS) break;
       continue;
     }
-    const price = Number(match[1].replace(",", "."));
-    const name = line.slice(0, line.lastIndexOf(match[1])).trim()
-      .replace(/[|•·–—-]+$/g, "").trim();
-    const cleanName = name.replace(/\s+/g, " ").replace(/[|•·]+/g, " ").trim();
-    if (!cleanName || cleanName.length > 160 || !Number.isFinite(price) || price < 0 || price > 1000000) continue;
-    rows.push({ name: cleanName, price, category_name: category });
-    if (rows.length >= MAX_ITEMS) break;
+
+    const trailing = line.match(pricePattern);
+    if (trailing) {
+      const name = cleanName(line.slice(0, trailing.index! + (line.slice(0, trailing.index!).match(/\s*$/)?.[0].length ?? 0)));
+      // Use the actual matched numeric token boundary; avoid losing names containing digits.
+      const token = trailing[1];
+      const tokenIndex = line.lastIndexOf(token);
+      const inlineName = cleanName(line.slice(0, tokenIndex));
+      if (inlineName) {
+        addRow(inlineName, token);
+        pendingName = "";
+      } else if (pendingName) {
+        addRow(pendingName, token);
+        pendingName = "";
+      }
+      if (rows.length >= MAX_ITEMS) break;
+      continue;
+    }
+
+    if (isLikelyCategory(line)) {
+      category = cleanName(line);
+      pendingName = "";
+      continue;
+    }
+
+    // Some PDFs place the product title and its price on separate text rows.
+    if (line.length >= 2 && line.length <= 160 && !/^\d+(?:[.,]\d+)?$/.test(line) &&
+        !/^(www\.|https?:|tel:|\+?\d[\d\s()-]{6,})/i.test(line)) {
+      pendingName = cleanName(line);
+    }
   }
-  return rows;
+
+  // Keep the first occurrence when the PDF repeats the same item across
+  // overlapping text fragments, while preserving distinct prices as variants.
+  const seen = new Set<string>();
+  return rows.filter(row => {
+    const key = `${row.name.toLocaleLowerCase()}|${row.price}|${row.category_name.toLocaleLowerCase()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, MAX_ITEMS);
 }
 
 export async function POST(request: Request) {
@@ -87,11 +185,12 @@ export async function POST(request: Request) {
     if (bytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
       return NextResponse.json({ error: "محتوى الملف ليس PDF صالحًا." }, { status: 415 });
     }
-    const parsed = await pdfParse(bytes);
+    const parsed = await pdfParse(bytes, { pagerender: renderPage });
     const items = parseMenuLines(parsed.text ?? "");
     if (!items.length) {
       return NextResponse.json({
-        error: "لم نعثر على أصناف وأسعار قابلة للاستخراج. تأكد أن ملف PDF يحتوي نصًا قابلًا للتحديد وليس صورًا ممسوحة ضوئيًا.",
+        error: "لم نعثر على أصناف وأسعار قابلة للاستخراج. قد يكون الملف ممسوحًا ضوئيًا كصور ويحتاج إلى OCR، أو أن تنسيق المنيو يحتاج إلى ضبط خاص.",
+        pages: parsed.numpages,
       }, { status: 422 });
     }
     return NextResponse.json({ items, pages: parsed.numpages, extracted: items.length });
