@@ -49,12 +49,41 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "تعذّرت قراءة الملف." }, { status: 400 });
   }
   const file = form.get("file");
-  if (!(file instanceof File) || file.type !== "application/pdf" || file.size <= 0 || file.size > MAX_PDF_SIZE) {
+  const sourceUrl = form.get("url");
+  let bytes: Buffer;
+  if (typeof sourceUrl === "string" && sourceUrl) {
+    let parsedUrl: URL;
+    try { parsedUrl = new URL(sourceUrl); } catch {
+      return NextResponse.json({ error: "رابط المنيو غير صالح." }, { status: 400 });
+    }
+    if (parsedUrl.protocol !== "https:" || parsedUrl.hostname !== "www.bella-roses.com" ||
+        parsedUrl.pathname !== "/assets/menu/bella-roses-menu.pdf" ||
+        parsedUrl.username || parsedUrl.password) {
+      return NextResponse.json({ error: "يسمح فقط برابط ملف المنيو الرسمي." }, { status: 400 });
+    }
+    try {
+      const upstream = await fetch(parsedUrl.toString(), {
+        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),
+        headers: { Accept: "application/pdf" },
+      });
+      if (!upstream.ok) throw new Error("upstream");
+      const contentType = upstream.headers.get("content-type") ?? "";
+      const declaredLength = Number(upstream.headers.get("content-length") ?? 0);
+      if ((contentType && !contentType.toLowerCase().includes("pdf")) ||
+          (declaredLength && declaredLength > MAX_PDF_SIZE)) throw new Error("invalid");
+      const arrayBuffer = await upstream.arrayBuffer();
+      if (!arrayBuffer.byteLength || arrayBuffer.byteLength > MAX_PDF_SIZE) throw new Error("size");
+      bytes = Buffer.from(arrayBuffer);
+    } catch {
+      return NextResponse.json({ error: "تعذّر تحميل ملف المنيو من الموقع الرسمي. تأكد أن الرابط متاح وحاول مرة أخرى." }, { status: 502 });
+    }
+  } else if (file instanceof File && file.type === "application/pdf" && file.size > 0 && file.size <= MAX_PDF_SIZE) {
+    bytes = Buffer.from(await file.arrayBuffer());
+  } else {
     return NextResponse.json({ error: "اختر ملف PDF صالحًا لا يتجاوز 10 ميجابايت." }, { status: 400 });
   }
 
   try {
-    const bytes = Buffer.from(await file.arrayBuffer());
     if (bytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
       return NextResponse.json({ error: "محتوى الملف ليس PDF صالحًا." }, { status: 415 });
     }
