@@ -349,14 +349,45 @@ export default function AdminHomePage() {
         }
         return previous[y.length] / Math.max(x.length, y.length) <= 0.12;
       };
+      const normalizeCategoryText = (value: string) => normalizeName(value);
+      const categoryAliases: Array<{ keys: string[]; terms: string[] }> = [
+        { keys: ["مشروبات", "drinks", "beverages"], terms: ["مشروب", "عصير", "ماء", "مياه", "قهوة", "كابتشينو", "لاتيه", "شاي", "موهيتو", "كوكتيل", "ميلك شيك", "soda", "juice", "water", "coffee", "tea", "mojito", "milkshake"] },
+        { keys: ["حلويات", "desserts", "sweets"], terms: ["كيك", "تشيز", "وافل", "بان كيك", "كريب حلو", "ايس كريم", "آيس كريم", "براونيز", "حلى", "حلا", "cake", "cheese cake", "waffle", "pancake", "ice cream", "brownie"] },
+        { keys: ["سلطات", "salads"], terms: ["سلطة", "سيزر", "فتوش", "تبولة", "salad", "caesar", "fattoush", "tabbouleh"] },
+        { keys: ["مقبلات", "appetizers", "starters"], terms: ["مقبلات", "بطاطس", "بطاطا", "ناجت", "حلقات بصل", "موزاريلا", "سمبوسة", "حمص", "متبل", "appetizer", "fries", "nuggets", "onion rings", "mozzarella", "hummus"] },
+        { keys: ["بيتزا", "pizza"], terms: ["بيتزا", "pizza"] },
+        { keys: ["برجر", "burger", "burgers"], terms: ["برجر", "برغر", "burger"] },
+        { keys: ["باستا", "pasta", "مكرونة"], terms: ["باستا", "مكرونة", "سباغيتي", "لازانيا", "pasta", "spaghetti", "lasagna"] },
+        { keys: ["ساندوتش", "سندوتش", "sandwich"], terms: ["ساندوتش", "سندوتش", "راب", "كلوب", "توست", "sandwich", "wrap", "club", "toast"] },
+        { keys: ["فطور", "فطار", "breakfast"], terms: ["فطور", "فطار", "بيض", "اومليت", "بان كيك", "breakfast", "egg", "omelette"] },
+        { keys: ["اطباق رئيسية", "الأطباق الرئيسية", "main courses", "main dishes"], terms: ["ستيك", "دجاج", "فراخ", "لحم", "مشوي", "كباب", "شيش", "سمك", "رز", "steak", "chicken", "beef", "grilled", "kebab", "fish", "rice"] },
+      ];
+      const inferCategory = (item: { name: string; category_name: string }) => {
+        const source = normalizeCategoryText(`${item.category_name} ${item.name}`);
+        const scored = categories.filter(category => category.is_active !== false).map(category => {
+          const names = [category.name_ar, category.name_en].map(normalizeCategoryText).filter(Boolean);
+          let score = names.reduce((best, name) => source.includes(name) || name.includes(source) ? Math.max(best, 100) : best, 0);
+          for (const group of categoryAliases) {
+            const categoryKeyMatch = group.keys.some(key => names.some(name => name.includes(normalizeCategoryText(key)) || normalizeCategoryText(key).includes(name)));
+            if (categoryKeyMatch) {
+              for (const term of group.terms) if (normalizeCategoryText(item.name).includes(normalizeCategoryText(term))) score = Math.max(score, 80);
+              if (group.keys.some(key => normalizeCategoryText(item.category_name).includes(normalizeCategoryText(key)))) score = Math.max(score, 100);
+            }
+          }
+          return { category, score };
+        }).sort((left, right) => right.score - left.score);
+        return scored[0]?.score >= 80 && scored[0].score > (scored[1]?.score ?? 0) ? scored[0].category : undefined;
+      };
       const mapped = parsed.map(item => {
-        const categoryMatch = categories.find(category => category.is_active !== false && item.category_name &&
-          (category.name_ar.includes(item.category_name) || item.category_name.includes(category.name_ar) ||
-            category.name_en.toLocaleLowerCase().includes(item.category_name.toLocaleLowerCase())));
+        const categoryMatch = inferCategory(item);
         const duplicate = products.some(product => similarName(product.name_ar, item.name) || similarName(product.name_en, item.name));
-        const reviewReason = ocr.confidence < 75 ? "ثقة OCR منخفضة — راجع الاسم والسعر" : !categoryMatch ? "لم يُطابق التصنيف تلقائيًا" : "";
+        const suspiciousPrice = !Number.isFinite(item.price) || item.price < 1 || item.price > 1000;
+        const reviewReason = ocr.confidence < 75 ? "ثقة OCR منخفضة — راجع الاسم والسعر" :
+          suspiciousPrice ? "السعر خارج النطاق المعتاد — راجعه قبل الاستيراد" :
+          !categoryMatch ? "تعذّر تحديد التصنيف بثقة" : "";
         const reviewRequired = Boolean(reviewReason);
-        return { ...item, category_id: categoryMatch?.$id ?? "", selected: !duplicate && !reviewRequired, duplicate, reviewRequired, reviewReason };
+        return { ...item, category_id: categoryMatch?.$id ?? "", category_name: categoryMatch?.name_ar ?? item.category_name,
+          selected: !duplicate && !reviewRequired, duplicate, reviewRequired, reviewReason };
       });
       setPdfItems(mapped);
       const failedNotice = ocr.failedPages.length ? ` تعذرت قراءة الصفحات: ${ocr.failedPages.join("، ")}.` : "";
