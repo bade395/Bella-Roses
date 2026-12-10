@@ -17,7 +17,7 @@ type Product = {
 };
 type PdfMenuItem = {
   name: string; price: number; category_name: string; category_id: string;
-  selected: boolean; duplicate: boolean;
+  selected: boolean; duplicate: boolean; reviewRequired?: boolean; reviewReason?: string;
 };
 type CategoryForm = {
   name_ar: string; name_en: string; description_ar: string; description_en: string;
@@ -262,36 +262,51 @@ export default function AdminHomePage() {
       },
     });
     const pages: string[] = [];
+    const pageConfidences: number[] = [];
+    const failedPages: number[] = [];
     try {
       for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
-        setPdfProgress(`OCR عربي وإنجليزي: معالجة الصفحة ${pageNumber} من ${document.numPages}...`);
-        const page = await document.getPage(pageNumber);
-        const viewport = page.getViewport({ scale: 2.2 });
-        const canvas = window.document.createElement("canvas");
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-        const context = canvas.getContext("2d", { willReadFrequently: true });
-        if (!context) throw new Error("تعذّر تجهيز صورة الصفحة لتشغيل OCR.");
-        await page.render({ canvasContext: context, viewport }).promise;
-        const result = await worker.recognize(canvas);
-        pages.push(`\n\n--- PAGE ${pageNumber} ---\n${result.data.text ?? ""}`);
-        canvas.width = 0;
-        canvas.height = 0;
-        page.cleanup();
+        let canvas: HTMLCanvasElement | null = null;
+        let page: Awaited<ReturnType<typeof document.getPage>> | null = null;
+        try {
+          setPdfProgress(`OCR عربي وإنجليزي: معالجة الصفحة ${pageNumber} من ${document.numPages}...`);
+          page = await document.getPage(pageNumber);
+          const viewport = page.getViewport({ scale: 2.6 });
+          canvas = window.document.createElement("canvas");
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          const context = canvas.getContext("2d", { willReadFrequently: true });
+          if (!context) throw new Error("تعذّر تجهيز صورة الصفحة لتشغيل OCR.");
+          await page.render({ canvasContext: context, viewport }).promise;
+          const result = await worker.recognize(canvas);
+          const recognized = (result.data.text ?? "").trim();
+          if (recognized) {
+            pages.push(`\n\n--- PAGE ${pageNumber} ---\n${recognized}`);
+            pageConfidences.push(Number(result.data.confidence ?? 0));
+          } else failedPages.push(pageNumber);
+        } catch (pageError) {
+          console.error(`PDF OCR page ${pageNumber} failed`, pageError);
+          failedPages.push(pageNumber);
+        } finally {
+          if (canvas) { canvas.width = 0; canvas.height = 0; }
+          page?.cleanup();
+        }
       }
     } finally {
       await worker.terminate();
       await document.destroy();
     }
+    if (!pages.length) throw new Error("تعذّر قراءة أي صفحة من ملف المنيو باستخدام OCR.");
 
     setPdfProgress("جارٍ تنظيم نتائج OCR وربط الأسماء بالأسعار...");
     const form = new FormData();
     form.set("ocrText", pages.join("\n"));
-    form.set("pages", String(pages.length));
+    form.set("pages", String(document.numPages));
     const response = await fetch("/api/admin/menu-import", { method: "POST", body: form });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error ?? "تعذّر تحليل النص المستخرج بتقنية OCR.");
-    return { items: result.items as Array<{ name: string; price: number; category_name: string }>, pages: pages.length };
+    const confidence = pageConfidences.length ? Math.round(pageConfidences.reduce((sum, value) => sum + value, 0) / pageConfidences.length) : 0;
+    return { items: result.items as Array<{ name: string; price: number; category_name: string }>, pages: Number(document.numPages), confidence, failedPages };
   }
 
   async function extractPdf(file?: File) {
@@ -318,20 +333,34 @@ export default function AdminHomePage() {
         seen.add(key);
         return true;
       });
+      const normalizeName = (value: string) => value.normalize("NFKC").toLocaleLowerCase()
+        .replace(/[\u064B-\u065F\u0670ـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي")
+        .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+      const similarName = (left: string, right: string) => {
+        const x = normalizeName(left), y = normalizeName(right);
+        if (!x || !y) return false;
+        if (x === y) return true;
+        if (Math.abs(x.length - y.length) > 2 || Math.min(x.length, y.length) < 7) return false;
+        let previous = Array.from({ length: y.length + 1 }, (_, i) => i);
+        for (let i = 1; i <= x.length; i += 1) {
+          const current = [i];
+          for (let j = 1; j <= y.length; j += 1) current[j] = Math.min(current[j - 1] + 1, previous[j] + 1, previous[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
+          previous = current;
+        }
+        return previous[y.length] / Math.max(x.length, y.length) <= 0.12;
+      };
       const mapped = parsed.map(item => {
-        const categoryMatch = categories.find(category =>
-          category.is_active !== false && item.category_name &&
+        const categoryMatch = categories.find(category => category.is_active !== false && item.category_name &&
           (category.name_ar.includes(item.category_name) || item.category_name.includes(category.name_ar) ||
-            category.name_en.toLocaleLowerCase().includes(item.category_name.toLocaleLowerCase()))
-        );
-        const duplicate = products.some(product =>
-          product.name_ar.trim().toLocaleLowerCase() === item.name.trim().toLocaleLowerCase() ||
-          product.name_en.trim().toLocaleLowerCase() === item.name.trim().toLocaleLowerCase()
-        );
-        return { ...item, category_id: categoryMatch?.$id ?? categories.find(category => category.is_active !== false)?.$id ?? "", selected: !duplicate, duplicate };
+            category.name_en.toLocaleLowerCase().includes(item.category_name.toLocaleLowerCase())));
+        const duplicate = products.some(product => similarName(product.name_ar, item.name) || similarName(product.name_en, item.name));
+        const reviewReason = ocr.confidence < 75 ? "ثقة OCR منخفضة — راجع الاسم والسعر" : !categoryMatch ? "لم يُطابق التصنيف تلقائيًا" : "";
+        const reviewRequired = Boolean(reviewReason);
+        return { ...item, category_id: categoryMatch?.$id ?? "", selected: !duplicate && !reviewRequired, duplicate, reviewRequired, reviewReason };
       });
       setPdfItems(mapped);
-      setNotice(`اكتمل فحص ${ocr.pages} صفحة باستخدام OCR عربي/إنجليزي. تم استخراج ${mapped.length} صنفًا (النص المباشر + OCR). راجع الأسماء والأسعار قبل الاستيراد.`);
+      const failedNotice = ocr.failedPages.length ? ` تعذرت قراءة الصفحات: ${ocr.failedPages.join("، ")}.` : "";
+      setNotice(`اكتمل فحص ${ocr.pages} صفحة. متوسط ثقة OCR: ${ocr.confidence}٪. تم استخراج ${mapped.length} صفًا مرشحًا؛ راجع العناصر المحددة وغير المحددة قبل الحفظ.${failedNotice}`);
       setPdfProgress("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذّر قراءة ملف PDF.");
@@ -357,7 +386,7 @@ export default function AdminHomePage() {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             kind: "products", category_id: item.category_id,
-            name_ar: item.name, name_en: item.name,
+            name_ar: item.name, name_en: /[\u0600-\u06FF]/.test(item.name) ? "" : item.name,
             description_ar: "", description_en: "", price: item.price,
             image_id: "", is_available: true, is_featured: false,
             sort_order: products.length + imported,
@@ -448,7 +477,7 @@ export default function AdminHomePage() {
             <td><input aria-label="اسم الصنف" value={item.name} maxLength={160} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, name: event.target.value } : row))} /></td>
             <td><input aria-label="السعر" type="number" min="0" max="1000000" step="0.01" value={item.price} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, price: Number(event.target.value) } : row))} /></td>
             <td><select aria-label="التصنيف" value={item.category_id} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, category_id: event.target.value } : row))}><option value="">اختر تصنيفًا</option>{categories.filter(category => category.is_active !== false).map(category => <option key={category.$id} value={category.$id}>{category.name_ar}</option>)}</select></td>
-            <td>{item.duplicate ? <span className="admin-status off">قد يكون مكررًا</span> : item.category_name ? item.category_name : "راجع التصنيف"}</td>
+            <td>{item.duplicate ? <span className="admin-status off">قد يكون مكررًا</span> : item.reviewRequired ? <span className="admin-status off">{item.reviewReason}</span> : item.category_name || "راجع التصنيف"}</td>
           </tr>)}
         </tbody></table></div>
         <div className="admin-editor-actions"><button type="button" className="admin-secondary-button" onClick={() => setPdfItems([])}>إلغاء</button><button type="button" className="admin-primary-button" disabled={pdfBusy || !pdfItems.some(item => item.selected)} onClick={() => void importPdfItems()}>{pdfBusy ? "جارٍ الاستيراد..." : `استيراد المحدد (${pdfItems.filter(item => item.selected).length})`}</button></div>
