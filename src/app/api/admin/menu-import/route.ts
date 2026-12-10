@@ -197,7 +197,8 @@ export async function POST(request: Request) {
     if (bytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
       return NextResponse.json({ error: "محتوى الملف ليس PDF صالحًا." }, { status: 415 });
     }
-    const parsed = await pdfParse(bytes, { pagerender: renderPage });
+    const parsePdfWithOptions = pdfParse as unknown as (data: Buffer, options: { pagerender: typeof renderPage }) => Promise<{ text: string; numpages: number }>;
+    const parsed = await parsePdfWithOptions(bytes, { pagerender: renderPage });
     const items = parseMenuLines(parsed.text ?? "");
     if (!items.length) {
       return NextResponse.json({
