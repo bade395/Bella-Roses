@@ -595,7 +595,7 @@ export default function AdminHomePage() {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             kind: "products", category_id: item.category_id,
-            name_ar: item.name, name_en: /[\u0600-\u06FF]/.test(item.name) ? "" : item.name,
+            name_ar: item.name, name_en: item.name,
             description_ar: "", description_en: "", price: item.price,
             image_id: "", is_available: true, is_featured: false,
             sort_order: products.length + imported,
