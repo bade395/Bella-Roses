@@ -37,6 +37,43 @@ const emptyProduct: ProductForm = {
   price: "", image_id: "", is_available: true, is_featured: false, sort_order: 0,
 };
 
+
+function downloadMenuExcelTemplate() {
+  const encoder = new TextEncoder();
+  const files: Array<[string, string]> = [
+    ["[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
+    ["_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ["xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="المنتجات" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+    ["xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'],
+    ["xl/worksheets/sheet1.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="34" customWidth="1"/><col min="2" max="2" width="16" customWidth="1"/><col min="3" max="3" width="26" customWidth="1"/></cols><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>اسم المنتج</t></is></c><c r="B1" t="inlineStr"><is><t>السعر</t></is></c><c r="C1" t="inlineStr"><is><t>التصنيف</t></is></c></row>' + Array.from({length:100}, (_,i) => '<row r="' + (i+2) + '"></row>').join("") + '</sheetData><autoFilter ref="A1:C101"/></worksheet>']
+  ];
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) { let c = n; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcTable[n] = c >>> 0; }
+  const crc32 = (data: Uint8Array) => { let crc = 0xFFFFFFFF; for (const byte of data) crc = crcTable[(crc ^ byte) & 0xFF] ^ (crc >>> 8); return (crc ^ 0xFFFFFFFF) >>> 0; };
+  const local: Uint8Array[] = [], central: Uint8Array[] = [];
+  let offset = 0;
+  const put16 = (view: DataView, at: number, value: number) => view.setUint16(at, value, true);
+  const put32 = (view: DataView, at: number, value: number) => view.setUint32(at, value, true);
+  for (const [name, content] of files) {
+    const nameBytes = encoder.encode(name), data = encoder.encode(content), crc = crc32(data);
+    const header = new Uint8Array(30 + nameBytes.length), hv = new DataView(header.buffer);
+    put32(hv,0,0x04034b50); put16(hv,4,20); put16(hv,6,0x0800); put16(hv,8,0);
+    put32(hv,14,crc); put32(hv,18,data.length); put32(hv,22,data.length); put16(hv,26,nameBytes.length);
+    header.set(nameBytes,30); local.push(header,data);
+    const directory = new Uint8Array(46 + nameBytes.length), dv = new DataView(directory.buffer);
+    put32(dv,0,0x02014b50); put16(dv,4,20); put16(dv,6,20); put16(dv,8,0x0800); put16(dv,10,0);
+    put32(dv,16,crc); put32(dv,20,data.length); put32(dv,24,data.length); put16(dv,28,nameBytes.length); put32(dv,42,offset);
+    directory.set(nameBytes,46); central.push(directory); offset += header.length + data.length;
+  }
+  const centralSize = central.reduce((sum, part) => sum + part.length, 0);
+  const end = new Uint8Array(22), ev = new DataView(end.buffer);
+  put32(ev,0,0x06054b50); put16(ev,8,files.length); put16(ev,10,files.length); put32(ev,12,centralSize); put32(ev,16,offset);
+  const blob = new Blob([...local, ...central, end], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  const url = URL.createObjectURL(blob), link = window.document.createElement("a");
+  link.href = url; link.download = "Bella-Roses-Menu-Import-Template.xlsx"; link.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function AdminHomePage() {
   const router = useRouter();
   const [user, setUser] = useState<AdminUser | null>(null);
@@ -631,7 +668,8 @@ export default function AdminHomePage() {
         {tab === "products" ? <>
           <input ref={pdfInputRef} type="file" accept="application/pdf,.pdf,.xlsx,.csv,.tsv,.txt" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void extractPdf(file); }} />
           <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => void extractPdf()}>{pdfBusy ? "جارٍ قراءة المنيو..." : "⇧ استيراد من رابط المنيو"}</button>
-          <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => pdfInputRef.current?.click()}>رفع ملف جدول أو PDF</button>
+          <button type="button" className="admin-secondary-button" onClick={downloadMenuExcelTemplate}>⇩ تنزيل نموذج Excel</button>
+          <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => pdfInputRef.current?.click()}>رفع نموذج Excel أو PDF</button>
         </> : null}
         <button className="admin-primary-button" onClick={startNew}>＋ إضافة {tab === "products" ? "منتج" : "تصنيف"}</button>
       </div>
