@@ -15,6 +15,10 @@ type Product = {
   description_ar?: string; description_en?: string; price: number; image_id?: string;
   is_available?: boolean; is_featured?: boolean; sort_order?: number;
 };
+type PdfMenuItem = {
+  name: string; price: number; category_name: string; category_id: string;
+  selected: boolean; duplicate: boolean;
+};
 type CategoryForm = {
   name_ar: string; name_en: string; description_ar: string; description_en: string;
   is_active: boolean; sort_order: number;
@@ -54,6 +58,9 @@ export default function AdminHomePage() {
   const [cropY, setCropY] = useState(50);
   const cropDrag = useRef<{ pointerId: number; startX: number; startY: number; cropX: number; cropY: number } | null>(null);
   const [search, setSearch] = useState("");
+  const [pdfItems, setPdfItems] = useState<PdfMenuItem[]>([]);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!imageFile) { setImagePreviewUrl(""); return; }
@@ -225,6 +232,71 @@ export default function AdminHomePage() {
     }
   }
 
+  async function extractPdf(file: File) {
+    setPdfBusy(true); setError(""); setNotice(""); setPdfItems([]);
+    try {
+      const form = new FormData();
+      form.set("file", file);
+      const response = await fetch("/api/admin/menu-import", { method: "POST", body: form });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error ?? "تعذّر استخراج الأصناف من الملف.");
+      const parsed = (result.items ?? []) as Array<{ name: string; price: number; category_name: string }>;
+      const mapped = parsed.map(item => {
+        const categoryMatch = categories.find(category =>
+          category.is_active !== false && item.category_name &&
+          (category.name_ar.includes(item.category_name) || item.category_name.includes(category.name_ar) ||
+            category.name_en.toLocaleLowerCase().includes(item.category_name.toLocaleLowerCase()))
+        );
+        const duplicate = products.some(product =>
+          product.name_ar.trim().toLocaleLowerCase() === item.name.trim().toLocaleLowerCase() ||
+          product.name_en.trim().toLocaleLowerCase() === item.name.trim().toLocaleLowerCase()
+        );
+        return { ...item, category_id: categoryMatch?.$id ?? categories.find(category => category.is_active !== false)?.$id ?? "", selected: !duplicate, duplicate };
+      });
+      setPdfItems(mapped);
+      setNotice(`تم استخراج ${mapped.length} صنفًا من ${result.pages ?? 0} صفحة. راجع البيانات قبل الاستيراد.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تعذّر قراءة ملف PDF.");
+    } finally {
+      setPdfBusy(false);
+      if (pdfInputRef.current) pdfInputRef.current.value = "";
+    }
+  }
+
+  async function importPdfItems() {
+    const selected = pdfItems.filter(item => item.selected);
+    if (!selected.length) { setError("حدد صنفًا واحدًا على الأقل للاستيراد."); return; }
+    if (selected.some(item => !item.category_id || !item.name.trim() || !Number.isFinite(item.price) || item.price < 0)) {
+      setError("أكمل اسم وسعر وتصنيف كل صنف محدد قبل الاستيراد."); return;
+    }
+    setPdfBusy(true); setError(""); setNotice("");
+    let imported = 0;
+    const failures: string[] = [];
+    for (const item of selected) {
+      try {
+        const response = await fetch("/api/admin/menu", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: "products", category_id: item.category_id,
+            name_ar: item.name, name_en: item.name,
+            description_ar: "", description_en: "", price: item.price,
+            image_id: "", is_available: true, is_featured: false,
+            sort_order: products.length + imported,
+          }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error ?? "فشل الحفظ");
+        imported += 1;
+      } catch (err) {
+        failures.push(`${item.name}: ${err instanceof Error ? err.message : "فشل الحفظ"}`);
+      }
+    }
+    setPdfBusy(false); setPdfItems([]);
+    setNotice(`تم استيراد ${imported} من ${selected.length} صنفًا.${failures.length ? " توجد أصناف لم تُحفظ." : ""}`);
+    if (failures.length) setError(failures.slice(0, 4).join(" — "));
+    await loadData();
+  }
+
   async function toggleStatus(kind: "categories" | "products", item: Category | Product) {
     const field = kind === "categories" ? "is_active" : "is_available";
     const current = kind === "categories"
@@ -277,11 +349,30 @@ export default function AdminHomePage() {
           <button className={tab === "products" ? "active" : ""} onClick={() => { setTab("products"); setShowForm(false); setSearch(""); setError(""); }}>المنتجات</button>
           <button className={tab === "categories" ? "active" : ""} onClick={() => { setTab("categories"); setShowForm(false); setSearch(""); setError(""); }}>التصنيفات</button>
         </div>
+        {tab === "products" ? <>
+          <input ref={pdfInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void extractPdf(file); }} />
+          <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => pdfInputRef.current?.click()}>{pdfBusy ? "جارٍ قراءة PDF..." : "⇧ استيراد من PDF"}</button>
+        </> : null}
         <button className="admin-primary-button" onClick={startNew}>＋ إضافة {tab === "products" ? "منتج" : "تصنيف"}</button>
       </div>
 
       {notice ? <p className="admin-notice" role="status">{notice}</p> : null}
       {error ? <p className="admin-error-banner" role="alert">{error}</p> : null}
+
+      {pdfItems.length ? <section className="admin-editor">
+        <div className="admin-editor-heading"><h2>مراجعة الأصناف المستخرجة ({pdfItems.length})</h2><button type="button" onClick={() => setPdfItems([])} aria-label="إغلاق">×</button></div>
+        <p>راجع الاسم والسعر والتصنيف. الأصناف المكررة غير محددة تلقائيًا، ولن يُحفظ شيء قبل الضغط على زر الاستيراد.</p>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>اختيار</th><th>اسم الصنف</th><th>السعر</th><th>التصنيف</th><th>ملاحظة</th></tr></thead><tbody>
+          {pdfItems.map((item, index) => <tr key={index}>
+            <td><input type="checkbox" checked={item.selected} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, selected: event.target.checked } : row))} /></td>
+            <td><input aria-label="اسم الصنف" value={item.name} maxLength={160} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, name: event.target.value } : row))} /></td>
+            <td><input aria-label="السعر" type="number" min="0" max="1000000" step="0.01" value={item.price} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, price: Number(event.target.value) } : row))} /></td>
+            <td><select aria-label="التصنيف" value={item.category_id} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, category_id: event.target.value } : row))}><option value="">اختر تصنيفًا</option>{categories.filter(category => category.is_active !== false).map(category => <option key={category.$id} value={category.$id}>{category.name_ar}</option>)}</select></td>
+            <td>{item.duplicate ? <span className="admin-status off">قد يكون مكررًا</span> : item.category_name ? item.category_name : "راجع التصنيف"}</td>
+          </tr>)}
+        </tbody></table></div>
+        <div className="admin-editor-actions"><button type="button" className="admin-secondary-button" onClick={() => setPdfItems([])}>إلغاء</button><button type="button" className="admin-primary-button" disabled={pdfBusy || !pdfItems.some(item => item.selected)} onClick={() => void importPdfItems()}>{pdfBusy ? "جارٍ الاستيراد..." : `استيراد المحدد (${pdfItems.filter(item => item.selected).length})`}</button></div>
+      </section> : null}
 
       {showForm ? <form className="admin-editor" onSubmit={submitForm}>
         <div className="admin-editor-heading"><h2>{editingId ? "تعديل" : "إضافة"} {tab === "products" ? "منتج" : "تصنيف"}</h2><button type="button" onClick={() => setShowForm(false)} aria-label="إغلاق">×</button></div>
