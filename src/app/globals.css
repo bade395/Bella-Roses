@@ -121,7 +121,7 @@ a { color: inherit; text-decoration: none; }
 .product-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 .product-card { border: 1px solid #FFF1ED; background: white; }
 .product-placeholder { position: relative; overflow: hidden; aspect-ratio: 4 / 3; display: grid; place-items: center; background: linear-gradient(135deg, #FFF1ED, #FFF1ED); color: #F8BDB7; font-size: 44px; }
-.product-placeholder img { object-fit: cover; object-position: center; }
+.product-placeholder img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: center; }
 .product-placeholder small { position: absolute; top: 13px; right: 13px; padding: 5px 9px; background: #FFFFFF; color: #6B5B56; font-size: 10px; }
 .product-info { display: flex; justify-content: space-between; gap: 14px; padding: 18px; }
 .product-info h3 { margin: 0; color: #2B211D; font-size: 17px; font-weight: 600; }
