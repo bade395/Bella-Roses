@@ -232,11 +232,12 @@ export default function AdminHomePage() {
     }
   }
 
-  async function extractPdf(file: File) {
+  async function extractPdf(file?: File) {
     setPdfBusy(true); setError(""); setNotice(""); setPdfItems([]);
     try {
       const form = new FormData();
-      form.set("file", file);
+      if (file) form.set("file", file);
+      else form.set("url", "https://www.bella-roses.com/assets/menu/bella-roses-menu.pdf?v=20261129-1");
       const response = await fetch("/api/admin/menu-import", { method: "POST", body: form });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? "تعذّر استخراج الأصناف من الملف.");
@@ -351,7 +352,8 @@ export default function AdminHomePage() {
         </div>
         {tab === "products" ? <>
           <input ref={pdfInputRef} type="file" accept="application/pdf,.pdf" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void extractPdf(file); }} />
-          <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => pdfInputRef.current?.click()}>{pdfBusy ? "جارٍ قراءة PDF..." : "⇧ استيراد من PDF"}</button>
+          <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => void extractPdf()}>{pdfBusy ? "جارٍ قراءة المنيو..." : "⇧ استيراد من رابط المنيو"}</button>
+          <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => pdfInputRef.current?.click()}>رفع ملف PDF</button>
         </> : null}
         <button className="admin-primary-button" onClick={startNew}>＋ إضافة {tab === "products" ? "منتج" : "تصنيف"}</button>
       </div>
