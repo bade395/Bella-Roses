@@ -145,6 +145,15 @@ export async function POST(request: Request) {
   try { form = await request.formData(); } catch {
     return NextResponse.json({ error: "تعذّرت قراءة الملف." }, { status: 400 });
   }
+  const ocrText = form.get("ocrText");
+  if (typeof ocrText === "string" && ocrText.length > 0) {
+    if (ocrText.length > 1_500_000) {
+      return NextResponse.json({ error: "نص OCR أكبر من الحد المسموح." }, { status: 413 });
+    }
+    const items = parseMenuLines(ocrText);
+    return NextResponse.json({ items, pages: Number(form.get("pages") ?? 0), extracted: items.length, source: "ocr" });
+  }
+
   const file = form.get("file");
   const sourceUrl = form.get("url");
   let bytes: Buffer;
@@ -180,11 +189,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "اختر ملف PDF صالحًا لا يتجاوز 10 ميجابايت." }, { status: 400 });
   }
 
+  if (new URL(request.url).searchParams.get("raw") === "1") {
+    return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "application/pdf", "Cache-Control": "no-store" } });
+  }
+
   try {
     if (bytes.subarray(0, 5).toString("ascii") !== "%PDF-") {
       return NextResponse.json({ error: "محتوى الملف ليس PDF صالحًا." }, { status: 415 });
     }
-    const parsed = await pdfParse(bytes, { pagerender: renderPage });
+    const parsePdfWithOptions = pdfParse as unknown as (data: Buffer, options: { pagerender: typeof renderPage }) => Promise<{ text: string; numpages: number }>;
+    const parsed = await parsePdfWithOptions(bytes, { pagerender: renderPage });
     const items = parseMenuLines(parsed.text ?? "");
     if (!items.length) {
       return NextResponse.json({

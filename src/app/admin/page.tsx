@@ -60,6 +60,7 @@ export default function AdminHomePage() {
   const [search, setSearch] = useState("");
   const [pdfItems, setPdfItems] = useState<PdfMenuItem[]>([]);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfProgress, setPdfProgress] = useState("");
   const pdfInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -232,8 +233,69 @@ export default function AdminHomePage() {
     }
   }
 
+  async function runPdfOcr(file?: File) {
+    setPdfProgress("جارٍ تجهيز محرك OCR العربي والإنجليزي...");
+    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    pdfjs.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
+    let pdfBytes: ArrayBuffer;
+    if (file) {
+      pdfBytes = await file.arrayBuffer();
+    } else {
+      const form = new FormData();
+      form.set("url", "https://www.bella-roses.com/assets/menu/bella-roses-menu.pdf?v=20261129-1");
+      const response = await fetch("/api/admin/menu-import?raw=1", { method: "POST", body: form });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error ?? "تعذّر تجهيز ملف PDF لتشغيل OCR.");
+      }
+      pdfBytes = await response.arrayBuffer();
+    }
+
+    const document = await pdfjs.getDocument({ data: new Uint8Array(pdfBytes), isEvalSupported: false }).promise;
+    if (document.numPages > 60) throw new Error("الملف يحتوي على أكثر من 60 صفحة. قسّمه إلى ملفات أصغر لتجنب انتهاء وقت المعالجة.");
+    const { createWorker } = await import("tesseract.js");
+    const worker = await createWorker("ara+eng", 1, {
+      logger: event => {
+        if (event.status === "recognizing text") {
+          setPdfProgress(`OCR: صفحة قيد المعالجة — ${Math.round((event.progress ?? 0) * 100)}٪`);
+        }
+      },
+    });
+    const pages: string[] = [];
+    try {
+      for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+        setPdfProgress(`OCR عربي وإنجليزي: معالجة الصفحة ${pageNumber} من ${document.numPages}...`);
+        const page = await document.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: 2.2 });
+        const canvas = window.document.createElement("canvas");
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        if (!context) throw new Error("تعذّر تجهيز صورة الصفحة لتشغيل OCR.");
+        await page.render({ canvasContext: context, viewport }).promise;
+        const result = await worker.recognize(canvas);
+        pages.push(`\n\n--- PAGE ${pageNumber} ---\n${result.data.text ?? ""}`);
+        canvas.width = 0;
+        canvas.height = 0;
+        page.cleanup();
+      }
+    } finally {
+      await worker.terminate();
+      await document.destroy();
+    }
+
+    setPdfProgress("جارٍ تنظيم نتائج OCR وربط الأسماء بالأسعار...");
+    const form = new FormData();
+    form.set("ocrText", pages.join("\n"));
+    form.set("pages", String(pages.length));
+    const response = await fetch("/api/admin/menu-import", { method: "POST", body: form });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error ?? "تعذّر تحليل النص المستخرج بتقنية OCR.");
+    return { items: result.items as Array<{ name: string; price: number; category_name: string }>, pages: pages.length };
+  }
+
   async function extractPdf(file?: File) {
-    setPdfBusy(true); setError(""); setNotice(""); setPdfItems([]);
+    setPdfBusy(true); setPdfProgress("جارٍ فحص ملف PDF..."); setError(""); setNotice(""); setPdfItems([]);
     try {
       const form = new FormData();
       if (file) form.set("file", file);
@@ -241,7 +303,21 @@ export default function AdminHomePage() {
       const response = await fetch("/api/admin/menu-import", { method: "POST", body: form });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error ?? "تعذّر استخراج الأصناف من الملف.");
-      const parsed = (result.items ?? []) as Array<{ name: string; price: number; category_name: string }>;
+
+      // OCR every page and merge with embedded PDF text. This catches scanned
+      // pages and layouts whose reading order defeats the native text layer.
+      const ocr = await runPdfOcr(file);
+      const combined = [
+        ...((result.items ?? []) as Array<{ name: string; price: number; category_name: string }>),
+        ...ocr.items,
+      ];
+      const seen = new Set<string>();
+      const parsed = combined.filter(item => {
+        const key = `${item.name.normalize("NFKC").replace(/\s+/g, " ").trim().toLocaleLowerCase()}|${item.price}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
       const mapped = parsed.map(item => {
         const categoryMatch = categories.find(category =>
           category.is_active !== false && item.category_name &&
@@ -255,9 +331,11 @@ export default function AdminHomePage() {
         return { ...item, category_id: categoryMatch?.$id ?? categories.find(category => category.is_active !== false)?.$id ?? "", selected: !duplicate, duplicate };
       });
       setPdfItems(mapped);
-      setNotice(`تم استخراج ${mapped.length} صنفًا من ${result.pages ?? 0} صفحة. راجع البيانات قبل الاستيراد.`);
+      setNotice(`اكتمل فحص ${ocr.pages} صفحة باستخدام OCR عربي/إنجليزي. تم استخراج ${mapped.length} صنفًا (النص المباشر + OCR). راجع الأسماء والأسعار قبل الاستيراد.`);
+      setPdfProgress("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذّر قراءة ملف PDF.");
+      setPdfProgress("");
     } finally {
       setPdfBusy(false);
       if (pdfInputRef.current) pdfInputRef.current.value = "";
@@ -358,7 +436,7 @@ export default function AdminHomePage() {
         <button className="admin-primary-button" onClick={startNew}>＋ إضافة {tab === "products" ? "منتج" : "تصنيف"}</button>
       </div>
 
-      {notice ? <p className="admin-notice" role="status">{notice}</p> : null}
+      {notice ? <p className="admin-notice" role="status">{notice}</p> : null}\n      {pdfProgress ? <p className="admin-notice" role="status">{pdfProgress}</p> : null}
       {error ? <p className="admin-error-banner" role="alert">{error}</p> : null}
 
       {pdfItems.length ? <section className="admin-editor">
