@@ -93,7 +93,6 @@ function parseMenuLines(text: string): MenuRow[] {
 
     const trailing = line.match(pricePattern);
     if (trailing) {
-      const name = cleanName(line.slice(0, trailing.index! + (line.slice(0, trailing.index!).match(/\s*$/)?.[0].length ?? 0)));
       // Use the actual matched numeric token boundary; avoid losing names containing digits.
       const token = trailing[1];
       const tokenIndex = line.lastIndexOf(token);
