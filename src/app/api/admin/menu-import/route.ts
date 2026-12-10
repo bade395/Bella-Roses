@@ -145,6 +145,15 @@ export async function POST(request: Request) {
   try { form = await request.formData(); } catch {
     return NextResponse.json({ error: "تعذّرت قراءة الملف." }, { status: 400 });
   }
+  const ocrText = form.get("ocrText");
+  if (typeof ocrText === "string" && ocrText.length > 0) {
+    if (ocrText.length > 1_500_000) {
+      return NextResponse.json({ error: "نص OCR أكبر من الحد المسموح." }, { status: 413 });
+    }
+    const items = parseMenuLines(ocrText);
+    return NextResponse.json({ items, pages: Number(form.get("pages") ?? 0), extracted: items.length, source: "ocr" });
+  }
+
   const file = form.get("file");
   const sourceUrl = form.get("url");
   let bytes: Buffer;
@@ -178,6 +187,10 @@ export async function POST(request: Request) {
     bytes = Buffer.from(await file.arrayBuffer());
   } else {
     return NextResponse.json({ error: "اختر ملف PDF صالحًا لا يتجاوز 10 ميجابايت." }, { status: 400 });
+  }
+
+  if (new URL(request.url).searchParams.get("raw") === "1") {
+    return new Response(new Uint8Array(bytes), { headers: { "Content-Type": "application/pdf", "Cache-Control": "no-store" } });
   }
 
   try {
