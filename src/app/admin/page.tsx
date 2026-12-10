@@ -68,7 +68,8 @@ function downloadMenuExcelTemplate() {
   const centralSize = central.reduce((sum, part) => sum + part.length, 0);
   const end = new Uint8Array(22), ev = new DataView(end.buffer);
   put32(ev,0,0x06054b50); put16(ev,8,files.length); put16(ev,10,files.length); put32(ev,12,centralSize); put32(ev,16,offset);
-  const blob = new Blob([...local, ...central, end], {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  const blobParts = [...local, ...central, end].map(part => part.slice().buffer as ArrayBuffer);
+  const blob = new Blob(blobParts, {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   const url = URL.createObjectURL(blob), link = window.document.createElement("a");
   link.href = url; link.download = "Bella-Roses-Menu-Import-Template.xlsx"; link.click();
   URL.revokeObjectURL(url);
