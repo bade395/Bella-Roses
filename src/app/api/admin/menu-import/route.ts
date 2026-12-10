@@ -52,7 +52,26 @@ async function renderPage(page: {
 
 function cleanName(value: string) {
   return value.replace(/[|•·]+/g, " ").replace(/[|•·–—-]+$/g, "")
-    .replace(/\s+/g, " ").replace(/^[\s:：.،,]+|[\s:：.،,]+$/g, "").trim();
+    .replace(/\s+/g, " ").replace(/^[\s:：.،,]+|[\s:：.،,]+$/g, "")
+    .replace(/^(?:السعر|price|ريال سعودي|ر\.س)\s*[:：-]?\s*/i, "").trim();
+}
+
+function normalizeNameForMatch(value: string) {
+  return cleanName(value).normalize("NFKC").toLocaleLowerCase()
+    .replace(/[\u064B-\u065F\u0670ـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+}
+
+function editDistance(left: string, right: string) {
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= left.length; i += 1) {
+    const current = [i];
+    for (let j = 1; j <= right.length; j += 1) {
+      current[j] = Math.min(current[j - 1] + 1, previous[j] + 1, previous[j - 1] + (left[i - 1] === right[j - 1] ? 0 : 1));
+    }
+    previous = current;
+  }
+  return previous[right.length];
 }
 
 function isLikelyCategory(line: string) {
@@ -123,13 +142,21 @@ function parseMenuLines(text: string): MenuRow[] {
 
   // Keep the first occurrence when the PDF repeats the same item across
   // overlapping text fragments, while preserving distinct prices as variants.
-  const seen = new Set<string>();
-  return rows.filter(row => {
-    const key = `${row.name.toLocaleLowerCase()}|${row.price}|${row.category_name.toLocaleLowerCase()}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).slice(0, MAX_ITEMS);
+  const accepted: MenuRow[] = [];
+  for (const row of rows) {
+    const normalized = normalizeNameForMatch(row.name);
+    if (!normalized || normalized.length < 2) continue;
+    const duplicate = accepted.some(existing => {
+      if (existing.price !== row.price || normalizeNameForMatch(existing.category_name) !== normalizeNameForMatch(row.category_name)) return false;
+      const other = normalizeNameForMatch(existing.name);
+      if (normalized === other) return true;
+      if (Math.min(normalized.length, other.length) < 8 || Math.abs(normalized.length - other.length) > 2) return false;
+      return editDistance(normalized, other) / Math.max(normalized.length, other.length) <= 0.10;
+    });
+    if (!duplicate) accepted.push(row);
+    if (accepted.length >= MAX_ITEMS) break;
+  }
+  return accepted;
 }
 
 export async function POST(request: Request) {
