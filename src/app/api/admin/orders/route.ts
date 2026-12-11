@@ -26,6 +26,17 @@ async function call(path: string, init: RequestInit = {}) {
 }
 function q(value: unknown) { return `queries[]=${encodeURIComponent(JSON.stringify(value))}`; }
 
+function redactViewerData(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactViewerData);
+  if (!value || typeof value !== "object") return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (/customer|phone|email|address|note|comment/i.test(key) || key === "qr_token") continue;
+    result[key] = redactViewerData(item);
+  }
+  return result;
+}
+
 export async function GET(request: Request) {
   const staff = await getStaffUser("orders.read");
   if (!staff) return fail("غير مصرح أو لا تملك صلاحية قراءة الطلبات.", 403);
@@ -50,8 +61,8 @@ export async function GET(request: Request) {
         const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row;
         return data.tenant_id === staff.tenantId && data.branch_id === orderData.branch_id;
       });
-      const safeOrder = staff.readOnly ? { ...order.payload, customer_name: undefined, notes: undefined, data: orderData ? { ...orderData, customer_name: undefined, notes: undefined } : undefined } : order.payload;
-      const safeItems = staff.readOnly ? scopedItems.map((row) => { const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row; return { ...row, notes: undefined, data: { ...data, notes: undefined } }; }) : scopedItems;
+      const safeOrder = staff.readOnly ? redactViewerData(order.payload) : order.payload;
+      const safeItems = staff.readOnly ? redactViewerData(scopedItems) : scopedItems;
       return NextResponse.json({ order: safeOrder, items: safeItems }, { headers: { "Cache-Control": "no-store" } });
     }
     const [orders, tables] = await Promise.all([
@@ -59,8 +70,13 @@ export async function GET(request: Request) {
       call(`/tablesdb/${DB}/tables/restaurant_tables/rows?${q({ method: "equal", attribute: "tenant_id", values: [staff.tenantId] })}&${q({ method: "equal", attribute: "branch_id", values: staff.branchIds })}&${q({ method: "limit", values: [100] })}`),
     ]);
     if (!orders.response.ok || !tables.response.ok) throw new Error("LIST");
-    const safeOrders = ((orders.payload.rows ?? []) as Array<Record<string, unknown>>).map((row) => { const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row; if (!staff.readOnly) return row; const safe = { ...row, customer_name: undefined, notes: undefined }; if (row.data && typeof row.data === "object") safe.data = { ...data, customer_name: undefined, notes: undefined }; return safe; });
-    const safeTables = ((tables.payload.rows ?? []) as Array<Record<string, unknown>>).map((row) => { const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row; const safe = { ...row, qr_token: undefined, tenant_id: undefined, branch_id: undefined }; if (row.data && typeof row.data === "object") safe.data = { ...data, qr_token: undefined, tenant_id: undefined, branch_id: undefined }; return safe; });
+    const safeOrders = staff.readOnly ? redactViewerData(orders.payload.rows ?? []) : (orders.payload.rows ?? []);
+    const safeTables = ((tables.payload.rows ?? []) as Array<Record<string, unknown>>).map((row) => {
+      const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row;
+      const safe = { ...row, qr_token: undefined, tenant_id: undefined, branch_id: undefined };
+      if (row.data && typeof row.data === "object") safe.data = { ...data, qr_token: undefined, tenant_id: undefined, branch_id: undefined };
+      return safe;
+    });
     return NextResponse.json({ orders: safeOrders, tables: safeTables }, { headers: { "Cache-Control": "no-store" } });
   } catch (cause) {
     console.error("Admin orders read failed", cause instanceof Error ? cause.message : "unknown");
