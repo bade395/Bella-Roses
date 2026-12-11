@@ -79,7 +79,8 @@ export default function AdminHomePage() {
   const router = useRouter();
   const [user, setUser] = useState<AdminUser | null>(null);
   const [checking, setChecking] = useState(true);
-  const [shareUrl, setShareUrl] = useState("");\n  const [shareEnabled, setShareEnabled] = useState(false);
+  const [shareUrl, setShareUrl] = useState("");
+  const [shareEnabled, setShareEnabled] = useState(false);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareMessage, setShareMessage] = useState("");
   const [tab, setTab] = useState<"products" | "categories">("products");
@@ -145,7 +146,8 @@ export default function AdminHomePage() {
         if (!response.ok) throw new Error("Unauthorized");
         return response.json() as Promise<{ user: Omit<AdminUser, "permissions" | "readOnly" | "role">; staff: { permissions: string[]; readOnly?: boolean; role: string } }>;
       })
-      .then(result => { if (!active) return; const permissions = result.staff?.permissions ?? []; if (!permissions.includes("menu.manage")) { router.replace("/admin/orders"); return; } setUser({ ...result.user, permissions, readOnly: result.staff?.readOnly === true, role: result.staff?.role ?? "owner" });\n        if (result.staff?.role === "owner" && !result.staff?.readOnly) { void fetch("/api/admin/share", { cache: "no-store" }).then(response => response.json()).then(data => { if (active) setShareEnabled(data.enabled === true); }).catch(() => undefined); } })
+      .then(result => { if (!active) return; const permissions = result.staff?.permissions ?? []; if (!permissions.includes("menu.manage")) { router.replace("/admin/orders"); return; } setUser({ ...result.user, permissions, readOnly: result.staff?.readOnly === true, role: result.staff?.role ?? "owner" });
+        if (result.staff?.role === "owner" && !result.staff?.readOnly) { void fetch("/api/admin/share", { cache: "no-store" }).then(response => response.json()).then(data => { if (active) setShareEnabled(data.enabled === true); }).catch(() => undefined); } })
       .catch(() => { router.replace("/admin/login"); })
       .finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
@@ -161,7 +163,8 @@ export default function AdminHomePage() {
       const response = await fetch("/api/admin/share", { method: "POST" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "تعذّر إنشاء رابط المشاهدة.");
-      setShareUrl(data.url);\n      setShareEnabled(true);
+      setShareUrl(data.url);
+      setShareEnabled(true);
       setShareMessage("تم تفعيل رابط المشاهدة. انسخه واحتفظ به؛ لن يظهر مرة أخرى بعد مغادرة هذه الصفحة.");
     } catch (error) {
       setShareMessage(error instanceof Error ? error.message : "تعذّر إنشاء الرابط.");
