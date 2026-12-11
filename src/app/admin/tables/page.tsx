@@ -15,7 +15,8 @@ type RestaurantTable = {
 
 export default function AdminTablesPage() {
   const router = useRouter();
-  const [checking, setChecking] = useState(true);\n  const [readOnly, setReadOnly] = useState(false);
+  const [checking, setChecking] = useState(true);
+  const [readOnly, setReadOnly] = useState(false);
   const [tables, setTables] = useState<RestaurantTable[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
