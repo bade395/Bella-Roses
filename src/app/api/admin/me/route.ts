@@ -21,7 +21,7 @@ export async function GET() {
     }
     return NextResponse.json({
       user: { id: staff.id, email: staff.email, name: staff.name },
-      staff: { role: staff.role, permissions: staff.permissions, membershipId: staff.membershipId },
+      staff: { role: staff.role, permissions: staff.permissions, membershipId: staff.membershipId, readOnly: staff.readOnly },
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("[admin/me] Permission verification failed", error);
