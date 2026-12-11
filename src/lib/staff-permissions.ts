@@ -1,4 +1,5 @@
 import { cookies, headers as requestHeaders } from "next/headers";
+import { ADMIN_SHARE_COOKIE, validateShareToken } from "@/lib/admin-share";
 import { AppwriteTenantDirectory, getActiveTenantBranchIds, getActiveTenantMembership, getTenantBranchAccess, resolveTenantForHost } from "@/lib/bade3/appwrite-platform-store";
 import { PLATFORM_SUPPORT_COOKIE, verifySupportToken } from "@/lib/bade3/platform-support";
 import {
