@@ -167,21 +167,25 @@ export default function AdminTablesPage() {
                     </div>
                     <span className={table.is_active === false ? "admin-status off" : "admin-status"}>{table.is_active === false ? "متوقفة" : "نشطة"}</span>
                   </div>
-                  {!readOnly && url ? <div className="admin-table-qr">
-                    <QRCodeSVG value={url} size={148} level="M" includeMargin />
-                    <small>امسح الرمز لفتح منيو هذه الطاولة</small>
-                  </div>
-                  <div className="admin-table-card-actions">
-                    <button onClick={() => copyQrLink(table.qr_token)}>نسخ الرابط</button>
-                    <button onClick={() => editLabel(table)}>تعديل الاسم</button>
-                    <button onClick={() => void updateTable(table.$id, { is_active: table.is_active === false }, table.is_active === false ? "تم تفعيل الطاولة." : "تم إيقاف الطاولة.")}>{table.is_active === false ? "تفعيل" : "إيقاف"}</button>
-                    <button onClick={() => {
-                      if (window.confirm("سيُبطل هذا الرمز القديم ويُنشئ رمزًا جديدًا. هل تريد المتابعة؟")) {
-                        void updateTable(table.$id, { rotate_qr: true }, "تم تجديد رمز QR وإبطال الرابط السابق.");
-                      }
-                    }}>تجديد QR</button>
-                  </div>
-                  <p className="admin-table-url" dir="ltr">{url}</p> : null}
+                  {!readOnly && url ? (
+                    <>
+                      <div className="admin-table-qr">
+                        <QRCodeSVG value={url} size={148} level="M" includeMargin />
+                        <small>امسح الرمز لفتح منيو هذه الطاولة</small>
+                      </div>
+                      <div className="admin-table-card-actions">
+                        <button onClick={() => copyQrLink(table.qr_token!)}>نسخ الرابط</button>
+                        <button onClick={() => editLabel(table)}>تعديل الاسم</button>
+                        <button onClick={() => void updateTable(table.$id, { is_active: table.is_active === false }, table.is_active === false ? "تم تفعيل الطاولة." : "تم إيقاف الطاولة.")}>{table.is_active === false ? "تفعيل" : "إيقاف"}</button>
+                        <button onClick={() => {
+                          if (window.confirm("سيُبطل هذا الرمز القديم ويُنشئ رمزًا جديدًا. هل تريد المتابعة؟")) {
+                            void updateTable(table.$id, { rotate_qr: true }, "تم تجديد رمز QR وإبطال الرابط السابق.");
+                          }
+                        }}>تجديد QR</button>
+                      </div>
+                      <p className="admin-table-url" dir="ltr">{url}</p>
+                    </>
+                  ) : null}
                 </article>
               );
             })}
