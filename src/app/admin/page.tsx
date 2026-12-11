@@ -152,7 +152,33 @@ export default function AdminHomePage() {
     if (user) void loadData();
   }, [user, loadData]);
 
-  async function createShareLink() {\n    setShareBusy(true); setShareMessage(""); setShareUrl("");\n    try { const response = await fetch("/api/admin/share", { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "تعذّر إنشاء رابط المشاهدة."); setShareUrl(data.url); setShareMessage("تم تفعيل رابط المشاهدة. انسخه واحتفظ به؛ لن يظهر مرة أخرى بعد مغادرة هذه الصفحة."); } catch (error) { setShareMessage(error instanceof Error ? error.message : "تعذّر إنشاء الرابط."); } finally { setShareBusy(false); }\n  }\n  async function disableShareLink() {\n    setShareBusy(true); setShareMessage("");\n    try { const response = await fetch("/api/admin/share", { method: "DELETE" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "تعذّر إيقاف المشاركة."); setShareUrl(""); setShareMessage("تم إيقاف الرابط وإبطال الجلسات الحالية."); } catch (error) { setShareMessage(error instanceof Error ? error.message : "تعذّر إيقاف المشاركة."); } finally { setShareBusy(false); }\n  }\n\n  async function logout() {
+  async function createShareLink() {
+    setShareBusy(true); setShareMessage(""); setShareUrl("");
+    try {
+      const response = await fetch("/api/admin/share", { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "تعذّر إنشاء رابط المشاهدة.");
+      setShareUrl(data.url);
+      setShareMessage("تم تفعيل رابط المشاهدة. انسخه واحتفظ به؛ لن يظهر مرة أخرى بعد مغادرة هذه الصفحة.");
+    } catch (error) {
+      setShareMessage(error instanceof Error ? error.message : "تعذّر إنشاء الرابط.");
+    } finally { setShareBusy(false); }
+  }
+
+  async function disableShareLink() {
+    setShareBusy(true); setShareMessage("");
+    try {
+      const response = await fetch("/api/admin/share", { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "تعذّر إيقاف المشاركة.");
+      setShareUrl("");
+      setShareMessage("تم إيقاف الرابط وإبطال الجلسات الحالية.");
+    } catch (error) {
+      setShareMessage(error instanceof Error ? error.message : "تعذّر إيقاف المشاركة.");
+    } finally { setShareBusy(false); }
+  }
+
+  async function logout() {
     await fetch("/api/admin/logout", { method: "POST" }).catch(() => undefined);
     router.replace("/admin/login");
     router.refresh();
