@@ -33,7 +33,6 @@ export default async function AdminHomePage({ searchParams }: AdminHomePageProps
         <Link className="admin-auth-brand" href="/" aria-label="لوحة تحكم Bella Roses">BELLA ROSES <span>✿</span></Link>
         <div className="admin-header-actions">
           <span className="admin-user-email">{user.email}</span>
-          <Link className="admin-tables-link" href="/demo" target="_blank">مشاركة النسخة التجريبية ↗</Link>
           <Link className="admin-tables-link" href="/menu" target="_blank">معاينة صفحة العميل ↗</Link>
           <Link className="admin-tables-link" href="/admin">إدارة القائمة</Link>
         </div>
