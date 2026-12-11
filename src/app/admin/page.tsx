@@ -178,6 +178,7 @@ export default function AdminHomePage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "تعذّر إيقاف المشاركة.");
       setShareUrl("");
+      setShareEnabled(false);
       setShareMessage("تم إيقاف الرابط وإبطال الجلسات الحالية.");
     } catch (error) {
       setShareMessage(error instanceof Error ? error.message : "تعذّر إيقاف المشاركة.");
