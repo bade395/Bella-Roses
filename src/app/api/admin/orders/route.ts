@@ -50,7 +50,9 @@ export async function GET(request: Request) {
         const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row;
         return data.tenant_id === staff.tenantId && data.branch_id === orderData.branch_id;
       });
-      const safeOrder = staff.readOnly ? { ...order.payload, customer_name: undefined, notes: undefined, data: orderData ? { ...orderData, customer_name: undefined, notes: undefined } : undefined } : order.payload;\n      const safeItems = staff.readOnly ? scopedItems.map((row) => { const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row; return { ...row, notes: undefined, data: { ...data, notes: undefined } }; }) : scopedItems;\n      return NextResponse.json({ order: safeOrder, items: safeItems }, { headers: { "Cache-Control": "no-store" } });
+      const safeOrder = staff.readOnly ? { ...order.payload, customer_name: undefined, notes: undefined, data: orderData ? { ...orderData, customer_name: undefined, notes: undefined } : undefined } : order.payload;
+      const safeItems = staff.readOnly ? scopedItems.map((row) => { const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row; return { ...row, notes: undefined, data: { ...data, notes: undefined } }; }) : scopedItems;
+      return NextResponse.json({ order: safeOrder, items: safeItems }, { headers: { "Cache-Control": "no-store" } });
     }
     const [orders, tables] = await Promise.all([
       call(`/tablesdb/${DB}/tables/orders/rows?${q({ method: "equal", attribute: "tenant_id", values: [staff.tenantId] })}&${q({ method: "equal", attribute: "branch_id", values: staff.branchIds })}&${q({ method: "notEqual", attribute: "status", values: ["served"] })}&${q({ method: "notEqual", attribute: "status", values: ["cancelled"] })}&${q({ method: "orderDesc", attribute: "$createdAt" })}&${q({ method: "limit", values: [100] })}`),
