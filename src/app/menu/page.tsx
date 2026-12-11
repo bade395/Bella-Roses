@@ -169,7 +169,7 @@ export default function Home() {
   }, [activeCategory, categories, products, search]);
 
   return (
-    <main className="bella-page menu-motion-page">
+    <main className="bella-page menu-experience">
       <div className="announcement-bar">
         <span className="announcement-dot" />
         <span>أهلًا بك في بيلا روز — حيث تبدأ الحكاية بتفصيلة جميلة</span>
@@ -177,7 +177,7 @@ export default function Home() {
 
       {tableContext ? <div className="table-context-banner" role="status">تم التعرّف على طاولتك <strong>رقم {tableContext.table_number}</strong>{tableContext.label ? ` — ${tableContext.label}` : ""}</div> : null}
 
-      <header className="site-header">
+      <header className="site-header menu-header-motion">
         <Link className="brand-lockup" href="/menu" aria-label="Bella Roses القائمة">
           <span className="brand-mark" aria-hidden="true">B</span>
           <span className="brand-name">
@@ -214,7 +214,7 @@ export default function Home() {
         <div className="hero-footnote"><span>01</span> MADE WITH LOVE, SERVED WITH GRACE</div>
       </section>
 
-      <section className="menu-section menu-reveal-section" id="menu">
+      <section className="menu-section menu-section-motion" id="menu">
         <div className="section-heading">
           <div>
             <p className="eyebrow"><span /> OUR SELECTION</p>
@@ -224,7 +224,7 @@ export default function Home() {
           <div className="menu-count">{products.length.toString().padStart(2, "0")} <span>ITEMS</span></div>
         </div>
 
-        <div className="menu-toolbar">
+        <div className="menu-toolbar menu-toolbar-motion">
           <div className="category-tabs" aria-label="تصنيفات القائمة">
             <button
               className={activeCategory === "all" ? "category-tab active" : "category-tab"}
@@ -281,9 +281,9 @@ export default function Home() {
             <p>جرّب كلمة بحث أخرى أو اختر تصنيفًا مختلفًا.</p>
           </div>
         ) : (
-          <div className="product-grid" key={`${activeCategory}-${search}`}>
+          <div className="product-grid menu-grid-motion" key={`${activeCategory}-${search}`}>
             {visibleProducts.map((product) => (
-              <article className="product-card menu-product-motion" key={product.$id} style={{ "--card-index": visibleProducts.indexOf(product) } as React.CSSProperties}>
+              <article className="product-card menu-card-motion" key={product.$id}>
                 <div className="product-placeholder">
                   <img
                     src={product.image_id
@@ -321,8 +321,8 @@ export default function Home() {
             <span>عرض الطلب</span><strong>{cartCount}</strong><b>{cartTotal.toFixed(2)} ر.س</b>
           </button>
           {cartOpen ? (
-            <div className="cart-backdrop cart-motion-backdrop" role="presentation" onClick={() => setCartOpen(false)}>
-              <section className="cart-panel cart-motion-panel" role="dialog" aria-modal="true" aria-labelledby="cart-title" onClick={(event) => event.stopPropagation()}>
+            <div className="cart-backdrop menu-cart-backdrop" role="presentation" onClick={() => setCartOpen(false)}>
+              <section className="cart-panel menu-cart-panel" role="dialog" aria-modal="true" aria-labelledby="cart-title" onClick={(event) => event.stopPropagation()}>
                 <div className="cart-panel-heading">
                   <div><p className="eyebrow"><span /> BELLA ROSES</p><h2 id="cart-title">{orderMessage ? "تم استلام طلبك" : "طلبك من بيلا روز"}</h2></div>
                   <button type="button" aria-label="إغلاق" onClick={() => setCartOpen(false)}>×</button>

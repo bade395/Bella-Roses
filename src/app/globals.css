@@ -652,3 +652,55 @@ body { background: var(--bella-cream); color: var(--bella-espresso); font-family
     scroll-behavior: auto !important; transition-duration: .01ms !important;
   }
 }
+
+
+/* Bella Roses customer menu — premium presentation and restrained motion.
+   Presentation-only: order state, table-token flow and API calls remain intact. */
+.menu-experience { overflow: clip; }
+.menu-experience .announcement-bar { animation: brFadeDown .65s ease both; }
+.menu-experience .menu-header-motion { animation: brFadeDown .75s .08s ease both; }
+.menu-experience .menu-hero-motion .hero-copy { animation: brRise .8s .12s cubic-bezier(.2,.7,.2,1) both; }
+.menu-experience .menu-hero-motion .hero-art { animation: brBloom 1.15s .18s cubic-bezier(.2,.7,.2,1) both; transform-origin:center; }
+.menu-experience .hero-footnote { animation: brFade .8s .55s both; }
+.menu-experience .menu-section-motion { animation: brRise .75s .18s both; }
+.menu-experience .category-tabs { gap:7px; }
+.menu-experience .category-tab { position:relative; border-radius:999px; padding:10px 17px; transition:color .28s ease,background .28s ease,border-color .28s ease,transform .28s ease,box-shadow .28s ease; }
+.menu-experience .category-tab:hover { transform:translateY(-2px); }
+.menu-experience .category-tab.active { background:#2B211D; border-color:#2B211D; color:#fff; box-shadow:0 8px 20px #2b211d20; }
+.menu-experience .search-field { border-radius:999px; transition:border-color .25s ease,box-shadow .25s ease,transform .25s ease; }
+.menu-experience .search-field:focus-within { border-color:#E9A9A2; box-shadow:0 0 0 4px #F8BDB72b; transform:translateY(-1px); }
+.menu-experience .menu-grid-motion { perspective:1100px; }
+.menu-experience .menu-card-motion { overflow:hidden; border:1px solid #F4E7E3; border-radius:18px; box-shadow:0 5px 22px #5c39400a; animation:brCardIn .58s cubic-bezier(.2,.75,.25,1) both; transition:transform .38s cubic-bezier(.2,.75,.25,1),box-shadow .38s ease,border-color .3s ease; will-change:transform,opacity; }
+.menu-experience .menu-card-motion:hover { transform:translateY(-7px); border-color:#EFC9C3; box-shadow:0 20px 48px #5c394018; }
+.menu-experience .product-placeholder { background:#FCEBE7; }
+.menu-experience .product-placeholder img { transition:transform .75s cubic-bezier(.2,.7,.2,1),filter .5s ease; }
+.menu-experience .menu-card-motion:hover .product-placeholder img { transform:scale(1.055); filter:saturate(1.06); }
+.menu-experience .product-info { min-height:132px; flex-direction:column; justify-content:space-between; gap:16px; padding:19px; }
+.menu-experience .product-card-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.menu-experience .product-price { font-size:17px; }
+.menu-experience .add-to-cart-button { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:39px; padding:0 15px; border:0; border-radius:999px; background:#2B211D; color:#fff; font:600 12px 'Tajawal',sans-serif; cursor:pointer; transition:transform .22s ease,box-shadow .25s ease,background .25s ease; }
+.menu-experience .add-to-cart-button:hover { transform:translateY(-2px); background:#59413A; box-shadow:0 8px 18px #2b211d25; }
+.menu-experience .add-to-cart-button:active { transform:scale(.96); }
+.menu-experience .cart-floating-button { transition:transform .25s ease,box-shadow .25s ease; animation:brRise .4s both; }
+.menu-experience .cart-floating-button:hover { transform:translateY(-3px); box-shadow:0 15px 35px #2b211d30; }
+.menu-experience .menu-cart-backdrop { animation:brFade .22s ease both; backdrop-filter:blur(7px); }
+.menu-experience .menu-cart-panel { animation:brCartIn .36s cubic-bezier(.2,.8,.2,1) both; }
+.menu-experience .loading-flower { animation:brSpin 2.8s linear infinite; }
+@keyframes brFade { from{opacity:0} to{opacity:1} }
+@keyframes brFadeDown { from{opacity:0;transform:translateY(-13px)} to{opacity:1;transform:translateY(0)} }
+@keyframes brRise { from{opacity:0;transform:translateY(22px)} to{opacity:1;transform:translateY(0)} }
+@keyframes brBloom { 0%{opacity:0;transform:scale(.88) rotate(-5deg)} 70%{opacity:1;transform:scale(1.025) rotate(1deg)} 100%{opacity:1;transform:scale(1) rotate(0)} }
+@keyframes brCardIn { from{opacity:0;transform:translateY(19px) scale(.98);filter:blur(4px)} to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)} }
+@keyframes brCartIn { from{opacity:0;transform:translateX(28px) scale(.985)} to{opacity:1;transform:translateX(0) scale(1)} }
+@keyframes brSpin { to{transform:rotate(360deg)} }
+@media(max-width:760px) {
+ .menu-experience .category-tabs { flex-wrap:nowrap; overflow-x:auto; padding:2px 1px 9px; scrollbar-width:none; }
+ .menu-experience .category-tabs::-webkit-scrollbar { display:none; }
+ .menu-experience .category-tab { flex:0 0 auto; }
+ .menu-experience .product-info { padding:13px; min-height:142px; }
+ .menu-experience .product-card-footer { align-items:flex-start; flex-direction:column; }
+ .menu-experience .add-to-cart-button { width:100%; }
+}
+@media(prefers-reduced-motion:reduce) {
+ .menu-experience *, .menu-experience *::before, .menu-experience *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; }
+}
