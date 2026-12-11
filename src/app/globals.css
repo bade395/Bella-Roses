@@ -606,3 +606,49 @@ body { background: var(--bella-cream); color: var(--bella-espresso); font-family
   .archive-pagination { gap: 9px; flex-wrap: wrap; }
   .archive-report-heading { align-items: flex-start; flex-direction: column; }
 }
+
+
+/* Luxury menu motion system — subtle, responsive, and reduced-motion safe */
+.menu-motion-page { overflow: clip; }
+.menu-motion-page .announcement-bar { animation: bellaFadeDown .7s both; }
+.menu-motion-page .site-header { animation: bellaFadeDown .85s .08s both; }
+.menu-hero-motion .hero-copy { animation: bellaRise .9s .12s both; }
+.menu-hero-motion .hero-art { animation: bellaBloom 1.15s .18s both; transform-origin: center; }
+.menu-hero-motion .hero-footnote { animation: bellaFade .9s .65s both; }
+.menu-motion-page .menu-section { animation: bellaRise .8s .2s both; }
+.menu-motion-page .category-tab { transition: color .25s ease, background .3s ease, border-color .3s ease, transform .25s ease, box-shadow .3s ease; }
+.menu-motion-page .category-tab:hover { transform: translateY(-2px); }
+.menu-motion-page .category-tab.active { box-shadow: 0 7px 18px #8d55501c; }
+.menu-motion-page .search-field { transition: box-shadow .3s ease, border-color .3s ease, transform .3s ease; }
+.menu-motion-page .search-field:focus-within { transform: translateY(-2px); box-shadow: 0 9px 25px #8d555018; }
+.menu-motion-page .product-grid { perspective: 1200px; }
+.menu-motion-page .menu-product-motion {
+  animation: bellaCardEnter .62s cubic-bezier(.2,.75,.25,1) both;
+  animation-delay: calc(min(var(--card-index, 0), 10) * 55ms);
+  transform-origin: 50% 80%;
+  transition: transform .4s cubic-bezier(.2,.75,.25,1), box-shadow .4s ease, border-color .3s ease;
+  will-change: transform, opacity;
+}
+.menu-motion-page .menu-product-motion:hover { transform: translateY(-8px) scale(1.012); box-shadow: 0 22px 55px #5c39401c; }
+.menu-motion-page .product-placeholder img { transition: transform .8s cubic-bezier(.2,.7,.2,1), filter .5s ease; }
+.menu-motion-page .menu-product-motion:hover .product-placeholder img { transform: scale(1.075); filter: saturate(1.08); }
+.menu-motion-page .add-to-cart-button { transition: transform .22s ease, box-shadow .25s ease, background .25s ease; }
+.menu-motion-page .add-to-cart-button:hover { transform: translateY(-2px); box-shadow: 0 8px 18px #5c394022; }
+.menu-motion-page .add-to-cart-button:active, .menu-motion-page .cart-floating-button:active { transform: scale(.96); }
+.menu-motion-page .cart-floating-button { animation: bellaRise .45s both; transition: transform .2s ease, box-shadow .3s ease; }
+.cart-motion-backdrop { animation: bellaFade .22s ease both; backdrop-filter: blur(7px); }
+.cart-motion-panel { animation: bellaPanelIn .38s cubic-bezier(.2,.8,.2,1) both; }
+.menu-motion-page .loading-flower { animation: bellaSpin 2.8s linear infinite; }
+@keyframes bellaFade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes bellaFadeDown { from { opacity: 0; transform: translateY(-14px) } to { opacity: 1; transform: translateY(0) } }
+@keyframes bellaRise { from { opacity: 0; transform: translateY(24px) } to { opacity: 1; transform: translateY(0) } }
+@keyframes bellaBloom { 0% { opacity: 0; transform: scale(.88) rotate(-5deg) } 70% { opacity: 1; transform: scale(1.025) rotate(1deg) } 100% { opacity: 1; transform: scale(1) rotate(0) } }
+@keyframes bellaCardEnter { from { opacity: 0; transform: translateY(22px) scale(.975); filter: blur(5px) } to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0) } }
+@keyframes bellaPanelIn { from { opacity: 0; transform: translateX(34px) scale(.985) } to { opacity: 1; transform: translateX(0) scale(1) } }
+@keyframes bellaSpin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) {
+  .menu-motion-page *, .menu-motion-page *::before, .menu-motion-page *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important; transition-duration: .01ms !important;
+  }
+}
