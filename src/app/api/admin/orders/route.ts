@@ -50,14 +50,14 @@ export async function GET(request: Request) {
         const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row;
         return data.tenant_id === staff.tenantId && data.branch_id === orderData.branch_id;
       });
-      return NextResponse.json({ order: order.payload, items: scopedItems }, { headers: { "Cache-Control": "no-store" } });
+      const safeOrder = staff.readOnly ? { ...order.payload, customer_name: undefined, notes: undefined, data: orderData ? { ...orderData, customer_name: undefined, notes: undefined } : undefined } : order.payload;\n      const safeItems = staff.readOnly ? scopedItems.map((row) => { const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row; return { ...row, notes: undefined, data: { ...data, notes: undefined } }; }) : scopedItems;\n      return NextResponse.json({ order: safeOrder, items: safeItems }, { headers: { "Cache-Control": "no-store" } });
     }
     const [orders, tables] = await Promise.all([
       call(`/tablesdb/${DB}/tables/orders/rows?${q({ method: "equal", attribute: "tenant_id", values: [staff.tenantId] })}&${q({ method: "equal", attribute: "branch_id", values: staff.branchIds })}&${q({ method: "notEqual", attribute: "status", values: ["served"] })}&${q({ method: "notEqual", attribute: "status", values: ["cancelled"] })}&${q({ method: "orderDesc", attribute: "$createdAt" })}&${q({ method: "limit", values: [100] })}`),
       call(`/tablesdb/${DB}/tables/restaurant_tables/rows?${q({ method: "equal", attribute: "tenant_id", values: [staff.tenantId] })}&${q({ method: "equal", attribute: "branch_id", values: staff.branchIds })}&${q({ method: "limit", values: [100] })}`),
     ]);
     if (!orders.response.ok || !tables.response.ok) throw new Error("LIST");
-    return NextResponse.json({ orders: (orders.payload.rows ?? []) as unknown[], tables: (tables.payload.rows ?? []) as unknown[] }, { headers: { "Cache-Control": "no-store" } });
+    const safeOrders = ((orders.payload.rows ?? []) as Array<Record<string, unknown>>).map((row) => { const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row; if (!staff.readOnly) return row; const safe = { ...row, customer_name: undefined, notes: undefined }; if (row.data && typeof row.data === "object") safe.data = { ...data, customer_name: undefined, notes: undefined }; return safe; });\n    const safeTables = ((tables.payload.rows ?? []) as Array<Record<string, unknown>>).map((row) => { const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row; const safe = { ...row, qr_token: undefined, tenant_id: undefined, branch_id: undefined }; if (row.data && typeof row.data === "object") safe.data = { ...data, qr_token: undefined, tenant_id: undefined, branch_id: undefined }; return safe; });\n    return NextResponse.json({ orders: safeOrders, tables: safeTables }, { headers: { "Cache-Control": "no-store" } });
   } catch (cause) {
     console.error("Admin orders read failed", cause instanceof Error ? cause.message : "unknown");
     return fail("تعذّر تحميل الطلبات.", 502);
