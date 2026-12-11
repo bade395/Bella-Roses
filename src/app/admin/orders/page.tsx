@@ -102,6 +102,7 @@ export default function AdminOrdersPage() {
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
+    if (readOnly) { setLiveStatus("fallback"); return; }
     if ("Notification" in window) setNotificationPermission(Notification.permission);
     const client = appwriteClient;
     if (!client) { setLiveStatus("fallback"); return; }
@@ -139,7 +140,7 @@ export default function AdminOrdersPage() {
       if (realtime) void realtime.disconnect().catch(() => undefined);
       client.setJWT("");
     };
-  }, [load]);
+  }, [load, readOnly]);
 
   useEffect(() => () => {
     if (audioContext.current) void audioContext.current.close();
