@@ -652,4 +652,23 @@ body { background: var(--bella-cream); color: var(--bella-espresso); font-family
     scroll-behavior: auto !important; transition-duration: .01ms !important;
   }
 }
-\n/* Read-only admin share presentation */\n.admin-readonly .admin-editor,\n.admin-readonly .admin-primary-button,\n.admin-readonly .admin-row-actions,\n.admin-readonly .admin-logout,\n.admin-readonly .admin-menu-toolbar > .admin-secondary-button,\n.admin-readonly .admin-table-create,\n.admin-readonly .admin-table-qr,\n.admin-readonly .admin-table-card-actions,\n.admin-readonly .admin-table-url,\n.admin-readonly .orders-admin-status-control,\n.admin-readonly .orders-control-bar { display: none !important; }\n.admin-share-panel { margin: 22px 0 28px; padding: 20px; border: 1px solid #ead4cf; border-radius: 16px; background: #fffaf8; }\n.admin-share-panel h2 { margin: 0 0 6px; font-size: 19px; }\n.admin-share-panel p { margin: 0 0 12px; color: #6b5b56; }\n.admin-share-actions,.admin-share-url { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }\n.admin-share-url { margin-top:14px; padding:10px; background:#fff; border:1px solid #ead4cf; border-radius:10px; overflow-wrap:anywhere; }\n.admin-share-url span { flex:1; min-width:180px; }\n.admin-share-url button { padding:8px 14px; border:1px solid #2b211d; border-radius:8px; background:#2b211d; color:white; }\n
+
+/* Read-only admin share presentation */
+.admin-readonly .admin-editor,
+.admin-readonly .admin-primary-button,
+.admin-readonly .admin-row-actions,
+.admin-readonly .admin-logout,
+.admin-readonly .admin-menu-toolbar > .admin-secondary-button,
+.admin-readonly .admin-table-create,
+.admin-readonly .admin-table-qr,
+.admin-readonly .admin-table-card-actions,
+.admin-readonly .admin-table-url,
+.admin-readonly .orders-admin-status-control,
+.admin-readonly .orders-control-bar { display: none !important; }
+.admin-share-panel { margin: 22px 0 28px; padding: 20px; border: 1px solid #ead4cf; border-radius: 16px; background: #fffaf8; }
+.admin-share-panel h2 { margin: 0 0 6px; font-size: 19px; }
+.admin-share-panel p { margin: 0 0 12px; color: #6b5b56; }
+.admin-share-actions,.admin-share-url { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.admin-share-url { margin-top:14px; padding:10px; background:#fff; border:1px solid #ead4cf; border-radius:10px; overflow-wrap:anywhere; }
+.admin-share-url span { flex:1; min-width:180px; }
+.admin-share-url button { padding:8px 14px; border:1px solid #2b211d; border-radius:8px; background:#2b211d; color:white; }
