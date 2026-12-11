@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies, headers } from "next/headers";
-import { resolveTenantForHost } from "@/lib/bade3/appwrite-platform-store";
 import { getStaffContext } from "@/lib/staff-permissions";
-import { ADMIN_SHARE_COOKIE, createShareToken, hashShareToken, updateShareSettings } from "@/lib/admin-share";
+import { ADMIN_SHARE_COOKIE, createShareToken, getShareSettings, hashShareToken, updateShareSettings } from "@/lib/admin-share";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -15,9 +14,8 @@ async function owner() {
 export async function GET() {
   const staff=await owner();
   if (!staff) return NextResponse.json({error:"غير مصرح."},{status:403});
-  const cookieStore=await cookies();
-  cookieStore.delete(ADMIN_SHARE_COOKIE);
-  return NextResponse.json({enabled:false},{headers:{"Cache-Control":"no-store"}});
+  const settings=await getShareSettings(staff.tenantId);
+  return NextResponse.json({enabled:settings.enabled},{headers:{"Cache-Control":"no-store"}});
 }
 export async function POST() {
   const staff=await owner();
