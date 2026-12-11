@@ -26,6 +26,10 @@ export default function OrdersArchivePage() {
   const load = useCallback(async (nextOffset = 0, nextStatus = status) => {
     setLoading(true); setError("");
     try {
+      const meResponse = await fetch("/api/admin/me", { cache: "no-store" });
+      if (!meResponse.ok) { router.replace("/admin/login"); return; }
+      const me = await meResponse.json();
+      setReadOnly(me.staff?.readOnly === true);
       const response = await fetch(`/api/admin/orders/archive?status=${nextStatus}&limit=${limit}&offset=${nextOffset}`, { cache: "no-store" });
       if (response.status === 401) { router.replace("/admin/login"); return; }
       const data = await response.json();
