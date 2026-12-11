@@ -78,7 +78,10 @@ function downloadMenuExcelTemplate() {
 export default function AdminHomePage() {
   const router = useRouter();
   const [user, setUser] = useState<AdminUser | null>(null);
-  const [checking, setChecking] = useState(true);\n  const [shareUrl, setShareUrl] = useState("");\n  const [shareBusy, setShareBusy] = useState(false);\n  const [shareMessage, setShareMessage] = useState("");
+  const [checking, setChecking] = useState(true);
+  const [shareUrl, setShareUrl] = useState("");
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareMessage, setShareMessage] = useState("");
   const [tab, setTab] = useState<"products" | "categories">("products");
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -679,7 +682,8 @@ export default function AdminHomePage() {
     <section className="admin-dashboard-content admin-menu-content">
       <p className="admin-auth-eyebrow">BELLA ROSES CONTROL CENTER</p>
       <h1>إدارة القائمة</h1>
-      <p>تحكّم في تصنيفات ومنتجات بيلا روز، وتظهر التغييرات على المنيو بعد حفظها.</p>\n      {user.role === "owner" && !user.readOnly ? <section className="admin-share-panel"><div><h2>رابط مشاهدة لوحة الإدارة</h2><p>مشاركة صفحات الإدارة الأصلية بصلاحية قراءة فقط، دون السماح بأي تعديل.</p></div><div className="admin-share-actions"><button type="button" className="admin-primary-button" disabled={shareBusy} onClick={() => void createShareLink()}>{shareBusy ? "جارٍ التجهيز..." : "إنشاء / تجديد رابط المشاهدة"}</button><button type="button" className="admin-secondary-button" disabled={shareBusy} onClick={() => void disableShareLink()}>إيقاف الرابط فورًا</button></div>{shareUrl ? <div className="admin-share-url" dir="ltr"><span>{shareUrl}</span><button type="button" onClick={() => void navigator.clipboard.writeText(shareUrl).then(() => setShareMessage("تم نسخ الرابط."))}>نسخ الرابط</button></div> : null}{shareMessage ? <p className="admin-notice" role="status">{shareMessage}</p> : null}</section> : user.readOnly ? <p className="admin-notice">وضع المشاهدة فقط — جميع عمليات التعديل والحفظ معطّلة.</p> : null}
+      <p>تحكّم في تصنيفات ومنتجات بيلا روز، وتظهر التغييرات على المنيو بعد حفظها.</p>
+      {user.role === "owner" && !user.readOnly ? <section className="admin-share-panel"><div><h2>رابط مشاهدة لوحة الإدارة</h2><p>مشاركة صفحات الإدارة الأصلية بصلاحية قراءة فقط، دون السماح بأي تعديل.</p></div><div className="admin-share-actions"><button type="button" className="admin-primary-button" disabled={shareBusy} onClick={() => void createShareLink()}>{shareBusy ? "جارٍ التجهيز..." : "إنشاء / تجديد رابط المشاهدة"}</button><button type="button" className="admin-secondary-button" disabled={shareBusy} onClick={() => void disableShareLink()}>إيقاف الرابط فورًا</button></div>{shareUrl ? <div className="admin-share-url" dir="ltr"><span>{shareUrl}</span><button type="button" onClick={() => void navigator.clipboard.writeText(shareUrl).then(() => setShareMessage("تم نسخ الرابط."))}>نسخ الرابط</button></div> : null}{shareMessage ? <p className="admin-notice" role="status">{shareMessage}</p> : null}</section> : user.readOnly ? <p className="admin-notice">وضع المشاهدة فقط — جميع عمليات التعديل والحفظ معطّلة.</p> : null}
 
       <div className="admin-stats">
         <div><span>التصنيفات</span><strong>{categories.length}</strong></div>
@@ -701,7 +705,8 @@ export default function AdminHomePage() {
         <button className="admin-primary-button" onClick={startNew}>＋ إضافة {tab === "products" ? "منتج" : "تصنيف"}</button>
       </div>
 
-      {notice ? <p className="admin-notice" role="status">{notice}</p> : null}\n      {pdfProgress ? <p className="admin-notice" role="status">{pdfProgress}</p> : null}
+      {notice ? <p className="admin-notice" role="status">{notice}</p> : null}
+      {pdfProgress ? <p className="admin-notice" role="status">{pdfProgress}</p> : null}
       {error ? <p className="admin-error-banner" role="alert">{error}</p> : null}
 
       {pdfItems.length ? <section className="admin-editor">
