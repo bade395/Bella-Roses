@@ -9,13 +9,13 @@ type RestaurantTable = {
   $id: string;
   table_number: number;
   label?: string;
-  qr_token: string;
+  qr_token?: string;
   is_active?: boolean;
 };
 
 export default function AdminTablesPage() {
   const router = useRouter();
-  const [checking, setChecking] = useState(true);
+  const [checking, setChecking] = useState(true);\n  const [readOnly, setReadOnly] = useState(false);
   const [tables, setTables] = useState<RestaurantTable[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -32,7 +32,7 @@ export default function AdminTablesPage() {
         if (!response.ok) throw new Error("Unauthorized");
         return response.json();
       })
-      .then(() => setChecking(false))
+      .then((data) => { setReadOnly(data.staff?.readOnly === true); setChecking(false); })
       .catch(() => router.replace("/admin/login"));
   }, [router]);
 
@@ -119,7 +119,7 @@ export default function AdminTablesPage() {
   }
 
   return (
-    <main className="admin-dashboard">
+    <main className={readOnly ? "admin-dashboard admin-readonly" : "admin-dashboard"}>
       <header className="admin-dashboard-header">
         <Link className="admin-auth-brand" href="/">BELLA ROSES <span>✿</span></Link>
         <Link className="admin-secondary-button" href="/admin">العودة لإدارة المنيو</Link>
@@ -132,7 +132,7 @@ export default function AdminTablesPage() {
         {notice ? <p className="admin-notice" role="status">{notice}</p> : null}
         {error ? <p className="admin-error-banner" role="alert">{error}</p> : null}
 
-        <form className="admin-editor admin-table-create" onSubmit={createTable}>
+        {!readOnly ? <form className="admin-editor admin-table-create" onSubmit={createTable}>
           <h2>إضافة طاولة جديدة</h2>
           <div className="admin-form-grid">
             <label>رقم الطاولة
@@ -157,7 +157,7 @@ export default function AdminTablesPage() {
         ) : (
           <div className="admin-tables-grid">
             {tables.map((table) => {
-              const url = `${origin}/menu?table=${encodeURIComponent(table.qr_token)}`;
+              const url = table.qr_token ? `${origin}/menu?table=${encodeURIComponent(table.qr_token)}` : "";
               return (
                 <article className={table.is_active === false ? "admin-table-card inactive" : "admin-table-card"} key={table.$id}>
                   <div className="admin-table-card-heading">
@@ -167,7 +167,7 @@ export default function AdminTablesPage() {
                     </div>
                     <span className={table.is_active === false ? "admin-status off" : "admin-status"}>{table.is_active === false ? "متوقفة" : "نشطة"}</span>
                   </div>
-                  <div className="admin-table-qr">
+                  {!readOnly && url ? <div className="admin-table-qr">
                     <QRCodeSVG value={url} size={148} level="M" includeMargin />
                     <small>امسح الرمز لفتح منيو هذه الطاولة</small>
                   </div>
@@ -181,7 +181,7 @@ export default function AdminTablesPage() {
                       }
                     }}>تجديد QR</button>
                   </div>
-                  <p className="admin-table-url" dir="ltr">{url}</p>
+                  <p className="admin-table-url" dir="ltr">{url}</p> : null}
                 </article>
               );
             })}
