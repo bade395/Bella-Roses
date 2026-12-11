@@ -11,7 +11,7 @@ const labels: Record<string, string> = { served: "تم التقديم", cancelle
 
 export default function OrdersArchivePage() {
   const router = useRouter();
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);\n  const [readOnly, setReadOnly] = useState(false);
   const [tables, setTables] = useState<Table[]>([]);
   const [status, setStatus] = useState("all");
   const [offset, setOffset] = useState(0);
@@ -52,7 +52,7 @@ export default function OrdersArchivePage() {
 
   const tableMap = useMemo(() => new Map(tables.map((table) => [table.$id, table.table_number])), [tables]);
 
-  return <main className="admin-dashboard">
+  return <main className={readOnly ? "admin-dashboard admin-readonly" : "admin-dashboard"}>
     <header className="admin-dashboard-header">
       <Link className="admin-auth-brand" href="/">BELLA ROSES <span>✿</span></Link>
       <div className="admin-header-actions">
