@@ -53,7 +53,7 @@ export async function GET(request: Request) {
       call(`/tablesdb/${DB}/tables/restaurant_tables/rows?${q({ method: "equal", attribute: "tenant_id", values: [staff.tenantId] })}&${q({ method: "equal", attribute: "branch_id", values: staff.branchIds })}&${q({ method: "limit", values: [100] })}`),
     ]);
     if (!orders.response.ok || !tables.response.ok) throw new Error("ARCHIVE_READ");
-    const rows = normalizeRows(orders.payload.rows);
+    const rows = normalizeRows(orders.payload.rows).map((row) => { if (!staff.readOnly) return row; const safe = { ...row, customer_name: undefined, notes: undefined }; if (row.data && typeof row.data === "object") safe.data = { ...(row.data as Record<string, unknown>), customer_name: undefined, notes: undefined }; return safe; });
     return NextResponse.json({
       orders: rows,
       tables: normalizeRows(tables.payload.rows),
