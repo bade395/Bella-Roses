@@ -11,7 +11,8 @@ const labels: Record<string, string> = { served: "تم التقديم", cancelle
 
 export default function OrdersArchivePage() {
   const router = useRouter();
-  const [orders, setOrders] = useState<Order[]>([]);\n  const [readOnly, setReadOnly] = useState(false);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [readOnly, setReadOnly] = useState(false);
   const [tables, setTables] = useState<Table[]>([]);
   const [status, setStatus] = useState("all");
   const [offset, setOffset] = useState(0);
