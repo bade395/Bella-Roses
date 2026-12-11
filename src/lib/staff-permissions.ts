@@ -39,6 +39,7 @@ export type StaffContext = {
   permissions: readonly StaffPermission[];
   tenantId: string;
   branchIds: string[];
+  readOnly: boolean;
 };
 
 type AppwriteUser = { $id?: string; email?: string; name?: string };
@@ -75,6 +76,25 @@ export async function getStaffContext(): Promise<StaffContext | null> {
   }
 
   const cookieStore = await cookies();
+  const shareToken = cookieStore.get(ADMIN_SHARE_COOKIE)?.value;
+  if (shareToken) {
+    const incoming = await requestHeaders();
+    const hosts = [incoming.get("host"), incoming.get("x-forwarded-host")].filter((value): value is string => Boolean(value));
+    let shareTenant = null;
+    for (const host of [...new Set(hosts)]) {
+      try { shareTenant = await resolveTenantForHost(host); if (shareTenant) break; } catch { /* try next host */ }
+    }
+    if (!shareTenant || shareTenant.status !== "active" || !(await validateShareToken(shareTenant.id, shareToken).catch(() => false))) {
+      return rejectStaffContext("share-session-revoked-or-invalid");
+    }
+    const branchIds = await getActiveTenantBranchIds(shareTenant.id);
+    if (!branchIds.length) return rejectStaffContext("share-branch-access-empty");
+    return {
+      id: "read-only-share", email: "", name: "Bella Roses Viewer", role: "owner",
+      membershipId: null, permissions: ["menu.manage", "tables.manage", "orders.read", "reports.read"],
+      tenantId: shareTenant.id, branchIds, readOnly: true,
+    };
+  }
   const supportToken = cookieStore.get(PLATFORM_SUPPORT_COOKIE)?.value;
   if (supportToken) {
     const claims = verifySupportToken(supportToken, "bella-support");
@@ -106,6 +126,7 @@ export async function getStaffContext(): Promise<StaffContext | null> {
       permissions: ROLE_PERMISSIONS.owner,
       tenantId: supportTenant.id,
       branchIds,
+      readOnly: false,
     };
   }
 
@@ -181,6 +202,7 @@ export async function getStaffContext(): Promise<StaffContext | null> {
       permissions: ROLE_PERMISSIONS[tenantMembership.role],
       tenantId: tenant.id,
       branchIds,
+      readOnly: false,
     };
   }
 
@@ -227,6 +249,7 @@ export async function getStaffContext(): Promise<StaffContext | null> {
     permissions: ROLE_PERMISSIONS[role],
     tenantId: tenant.id,
     branchIds,
+    readOnly: false,
   };
 }
 
