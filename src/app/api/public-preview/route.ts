@@ -38,7 +38,7 @@ export async function GET() {
         table_id: value.table_id,
         status: value.status,
         subtotal: Number(value.subtotal ?? 0),
-        created_at: row.$createdAt ?? value.$createdAt ?? null,
+        created_at: (row as unknown as Record<string, unknown>).$createdAt ?? value.$createdAt ?? null,
       };
     }).filter((order) => !order.status || typeof order.status === "string");
 
@@ -58,8 +58,8 @@ export async function GET() {
 
     return NextResponse.json({
       brand: "Bella Roses",
-      categories: menu.categories.map((c) => ({ id: c.$id, name_ar: c.name_ar, name_en: c.name_en, description_ar: c.description_ar, sort_order: c.sort_order })),
-      products: menu.products.map((p) => ({ id: p.$id, category_id: p.category_id, name_ar: p.name_ar, name_en: p.name_en, description_ar: p.description_ar, price: p.price, image_id: p.image_id, is_featured: p.is_featured })),
+      categories: menu.categories.map((raw) => { const c = raw as Record<string, unknown>; return { id: String(c.$id ?? ""), name_ar: String(c.name_ar ?? ""), name_en: String(c.name_en ?? ""), description_ar: typeof c.description_ar === "string" ? c.description_ar : "", sort_order: Number(c.sort_order ?? 0) }; }),
+      products: menu.products.map((raw) => { const p = raw as Record<string, unknown>; return { id: String(p.$id ?? ""), category_id: String(p.category_id ?? ""), name_ar: String(p.name_ar ?? ""), name_en: String(p.name_en ?? ""), description_ar: typeof p.description_ar === "string" ? p.description_ar : "", price: Number(p.price ?? 0), image_id: typeof p.image_id === "string" ? p.image_id : "", is_featured: p.is_featured === true }; }),
       tables,
       orders: visibleOrders.map(({ id, order_number, table_id, status, subtotal, created_at }) => ({ id, order_number, table_id, status, subtotal, created_at })),
       counts,
