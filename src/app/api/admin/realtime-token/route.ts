@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const user = await getStaffUser("orders.read");
-  if (!user) return NextResponse.json({ error: "غير مصرح." }, { status: 401 });
+  if (!user || user.readOnly) return NextResponse.json({ error: "غير مصرح." }, { status: 401 });
 
   const cookieStore = await cookies();
   const session = cookieStore.get(ADMIN_SESSION_COOKIE)?.value;
