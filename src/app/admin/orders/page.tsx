@@ -25,7 +25,7 @@ const statusLabels: Record<string, string> = {
 export default function AdminOrdersPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
-  const [staffRole, setStaffRole] = useState<"owner" | "manager" | "cashier" | "kitchen" | "service">("owner");
+  const [staffRole, setStaffRole] = useState<"owner" | "manager" | "cashier" | "kitchen" | "service">("owner");\n  const [readOnly, setReadOnly] = useState(false);
   const [tables, setTables] = useState<Table[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [items, setItems] = useState<OrderItem[]>([]);
@@ -68,7 +68,7 @@ export default function AdminOrdersPage() {
       if (meResponse.status === 401) { router.replace("/admin/login"); return; }
       const me = await meResponse.json();
       if (!meResponse.ok) throw new Error(me.error ?? "تعذّر التحقق من الصلاحيات.");
-      setStaffRole(me.staff?.role ?? "owner");
+      setStaffRole(me.staff?.role ?? "owner");\n      setReadOnly(me.staff?.readOnly === true);
       const response = await fetch("/api/admin/orders", { cache: "no-store" });
       if (response.status === 401) { router.replace("/admin/login"); return; }
       const data = await response.json();
@@ -197,7 +197,7 @@ export default function AdminOrdersPage() {
   const selectedOrder = orders.find((order) => order.$id === selected) ?? null;
 
   return (
-    <main className="admin-dashboard admin-orders-dashboard">
+    <main className={readOnly ? "admin-dashboard admin-orders-dashboard admin-readonly" : "admin-dashboard admin-orders-dashboard"}>
       <header className="admin-dashboard-header">
         <Link className="admin-auth-brand" href="/">BELLA ROSES <span>✿</span></Link>
         <div className="admin-header-actions">
