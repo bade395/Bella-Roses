@@ -169,7 +169,7 @@ export default function Home() {
   }, [activeCategory, categories, products, search]);
 
   return (
-    <main className="bella-page">
+    <main className="bella-page menu-motion-page">
       <div className="announcement-bar">
         <span className="announcement-dot" />
         <span>أهلًا بك في بيلا روز — حيث تبدأ الحكاية بتفصيلة جميلة</span>
@@ -188,7 +188,7 @@ export default function Home() {
         <Link className="header-action" href="#menu">استكشف القائمة <span aria-hidden="true">↙</span></Link>
       </header>
 
-      <section className="hero-section">
+      <section className="hero-section menu-hero-motion">
         <div className="hero-copy">
           <p className="eyebrow"><span /> A LITTLE MOMENT OF BEAUTY</p>
           <h1>لحظاتك الجميلة<br /><em>تستحق الأفضل.</em></h1>
@@ -214,7 +214,7 @@ export default function Home() {
         <div className="hero-footnote"><span>01</span> MADE WITH LOVE, SERVED WITH GRACE</div>
       </section>
 
-      <section className="menu-section" id="menu">
+      <section className="menu-section menu-reveal-section" id="menu">
         <div className="section-heading">
           <div>
             <p className="eyebrow"><span /> OUR SELECTION</p>
@@ -281,9 +281,9 @@ export default function Home() {
             <p>جرّب كلمة بحث أخرى أو اختر تصنيفًا مختلفًا.</p>
           </div>
         ) : (
-          <div className="product-grid">
+          <div className="product-grid" key={`${activeCategory}-${search}`}>
             {visibleProducts.map((product) => (
-              <article className="product-card" key={product.$id}>
+              <article className="product-card menu-product-motion" key={product.$id} style={{ "--card-index": visibleProducts.indexOf(product) } as React.CSSProperties}>
                 <div className="product-placeholder">
                   <img
                     src={product.image_id
@@ -321,8 +321,8 @@ export default function Home() {
             <span>عرض الطلب</span><strong>{cartCount}</strong><b>{cartTotal.toFixed(2)} ر.س</b>
           </button>
           {cartOpen ? (
-            <div className="cart-backdrop" role="presentation" onClick={() => setCartOpen(false)}>
-              <section className="cart-panel" role="dialog" aria-modal="true" aria-labelledby="cart-title" onClick={(event) => event.stopPropagation()}>
+            <div className="cart-backdrop cart-motion-backdrop" role="presentation" onClick={() => setCartOpen(false)}>
+              <section className="cart-panel cart-motion-panel" role="dialog" aria-modal="true" aria-labelledby="cart-title" onClick={(event) => event.stopPropagation()}>
                 <div className="cart-panel-heading">
                   <div><p className="eyebrow"><span /> BELLA ROSES</p><h2 id="cart-title">{orderMessage ? "تم استلام طلبك" : "طلبك من بيلا روز"}</h2></div>
                   <button type="button" aria-label="إغلاق" onClick={() => setCartOpen(false)}>×</button>
