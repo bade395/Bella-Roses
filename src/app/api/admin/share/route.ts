@@ -6,7 +6,7 @@ import { ADMIN_SHARE_COOKIE, createShareToken, getShareSettings, hashShareToken,
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 
-async function owner() {
+function sameOrigin(request: Request) { const origin=request.headers.get("origin"); return Boolean(origin && origin===new URL(request.url).origin); }\n\nasync function owner() {
   const staff=await getStaffContext();
   if (!staff || staff.readOnly || staff.role!=="owner") return null;
   return staff;
