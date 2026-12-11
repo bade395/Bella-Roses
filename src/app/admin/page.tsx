@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 
-type AdminUser = { id: string; email: string; name: string; permissions: string[] };
+type AdminUser = { id: string; email: string; name: string; permissions: string[]; readOnly: boolean; role: string };
 type Category = {
   $id: string; name_ar: string; name_en: string; description_ar?: string;
   description_en?: string; image_id?: string; is_active?: boolean; sort_order?: number;
@@ -78,7 +78,7 @@ function downloadMenuExcelTemplate() {
 export default function AdminHomePage() {
   const router = useRouter();
   const [user, setUser] = useState<AdminUser | null>(null);
-  const [checking, setChecking] = useState(true);
+  const [checking, setChecking] = useState(true);\n  const [shareUrl, setShareUrl] = useState("");\n  const [shareBusy, setShareBusy] = useState(false);\n  const [shareMessage, setShareMessage] = useState("");
   const [tab, setTab] = useState<"products" | "categories">("products");
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -140,9 +140,9 @@ export default function AdminHomePage() {
     fetch("/api/admin/me", { cache: "no-store" })
       .then(async response => {
         if (!response.ok) throw new Error("Unauthorized");
-        return response.json() as Promise<{ user: Omit<AdminUser, "permissions">; staff: { permissions: string[] } }>;
+        return response.json() as Promise<{ user: Omit<AdminUser, "permissions" | "readOnly" | "role">; staff: { permissions: string[]; readOnly?: boolean; role: string } }>;
       })
-      .then(result => { if (!active) return; const permissions = result.staff?.permissions ?? []; if (!permissions.includes("menu.manage")) { router.replace("/admin/orders"); return; } setUser({ ...result.user, permissions }); })
+      .then(result => { if (!active) return; const permissions = result.staff?.permissions ?? []; if (!permissions.includes("menu.manage")) { router.replace("/admin/orders"); return; } setUser({ ...result.user, permissions, readOnly: result.staff?.readOnly === true, role: result.staff?.role ?? "owner" }); })
       .catch(() => { router.replace("/admin/login"); })
       .finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
@@ -152,7 +152,7 @@ export default function AdminHomePage() {
     if (user) void loadData();
   }, [user, loadData]);
 
-  async function logout() {
+  async function createShareLink() {\n    setShareBusy(true); setShareMessage(""); setShareUrl("");\n    try { const response = await fetch("/api/admin/share", { method: "POST" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "تعذّر إنشاء رابط المشاهدة."); setShareUrl(data.url); setShareMessage("تم تفعيل رابط المشاهدة. انسخه واحتفظ به؛ لن يظهر مرة أخرى بعد مغادرة هذه الصفحة."); } catch (error) { setShareMessage(error instanceof Error ? error.message : "تعذّر إنشاء الرابط."); } finally { setShareBusy(false); }\n  }\n  async function disableShareLink() {\n    setShareBusy(true); setShareMessage("");\n    try { const response = await fetch("/api/admin/share", { method: "DELETE" }); const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "تعذّر إيقاف المشاركة."); setShareUrl(""); setShareMessage("تم إيقاف الرابط وإبطال الجلسات الحالية."); } catch (error) { setShareMessage(error instanceof Error ? error.message : "تعذّر إيقاف المشاركة."); } finally { setShareBusy(false); }\n  }\n\n  async function logout() {
     await fetch("/api/admin/logout", { method: "POST" }).catch(() => undefined);
     router.replace("/admin/login");
     router.refresh();
@@ -645,7 +645,7 @@ export default function AdminHomePage() {
   const imageUrl = (fileId: string) =>
     `https://fra.cloud.appwrite.io/v1/storage/buckets/menu_images/files/${encodeURIComponent(fileId)}/view?project=6afac57c0019b2ee5fa0`;
 
-  return <main className="admin-dashboard">
+  return <main className={user.readOnly ? "admin-dashboard admin-readonly" : "admin-dashboard"}>
     <header className="admin-dashboard-header">
       <Link className="admin-auth-brand" href="/">BELLA ROSES <span>✿</span></Link>
       <div className="admin-header-actions"><span className="admin-user-email">{user.email}</span>{user.permissions.includes("orders.read") ? <Link className="admin-tables-link" href="/admin/orders">إدارة الطلبات</Link> : null}{user.permissions.includes("orders.read") ? <Link className="admin-tables-link" href="/admin/orders/archive">أرشيف الطلبات</Link> : null}{user.permissions.includes("reports.read") ? <Link className="admin-tables-link" href="/admin/reports">تقارير المبيعات</Link> : null}{user.permissions.includes("tables.manage") ? <Link className="admin-tables-link" href="/admin/tables">إدارة الطاولات و QR</Link> : null}{user.permissions.includes("staff.manage") ? <Link className="admin-tables-link" href="/admin/staff">إدارة الموظفين</Link> : null}<button onClick={logout} className="admin-logout">تسجيل الخروج</button></div>
@@ -653,7 +653,7 @@ export default function AdminHomePage() {
     <section className="admin-dashboard-content admin-menu-content">
       <p className="admin-auth-eyebrow">BELLA ROSES CONTROL CENTER</p>
       <h1>إدارة القائمة</h1>
-      <p>تحكّم في تصنيفات ومنتجات بيلا روز، وتظهر التغييرات على المنيو بعد حفظها.</p>
+      <p>تحكّم في تصنيفات ومنتجات بيلا روز، وتظهر التغييرات على المنيو بعد حفظها.</p>\n      {user.role === "owner" && !user.readOnly ? <section className="admin-share-panel"><div><h2>رابط مشاهدة لوحة الإدارة</h2><p>مشاركة صفحات الإدارة الأصلية بصلاحية قراءة فقط، دون السماح بأي تعديل.</p></div><div className="admin-share-actions"><button type="button" className="admin-primary-button" disabled={shareBusy} onClick={() => void createShareLink()}>{shareBusy ? "جارٍ التجهيز..." : "إنشاء / تجديد رابط المشاهدة"}</button><button type="button" className="admin-secondary-button" disabled={shareBusy} onClick={() => void disableShareLink()}>إيقاف الرابط فورًا</button></div>{shareUrl ? <div className="admin-share-url" dir="ltr"><span>{shareUrl}</span><button type="button" onClick={() => void navigator.clipboard.writeText(shareUrl).then(() => setShareMessage("تم نسخ الرابط."))}>نسخ الرابط</button></div> : null}{shareMessage ? <p className="admin-notice" role="status">{shareMessage}</p> : null}</section> : user.readOnly ? <p className="admin-notice">وضع المشاهدة فقط — جميع عمليات التعديل والحفظ معطّلة.</p> : null}
 
       <div className="admin-stats">
         <div><span>التصنيفات</span><strong>{categories.length}</strong></div>
