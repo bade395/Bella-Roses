@@ -18,6 +18,7 @@ type Product = {
 type PdfMenuItem = {
   name: string; price: number; category_name: string; category_id: string;
   selected: boolean; duplicate: boolean; reviewRequired?: boolean; reviewReason?: string;
+  description?: string; image_data?: string;
 };
 type CategoryForm = {
   name_ar: string; name_en: string; description_ar: string; description_en: string;
@@ -104,6 +105,7 @@ export default function AdminHomePage() {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfProgress, setPdfProgress] = useState("");
   const pdfInputRef = useRef<HTMLInputElement>(null);
+  const htmlInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!imageFile) { setImagePreviewUrl(""); return; }
@@ -613,6 +615,56 @@ export default function AdminHomePage() {
     }
   }
 
+  async function extractHtmlMenu(file: File) {
+    setPdfBusy(true); setPdfProgress("جارٍ تحليل ملف HTML واستخراج الأصناف والصور..."); setError(""); setNotice(""); setPdfItems([]);
+    try {
+      if (file.size > 30 * 1024 * 1024) throw new Error("حجم ملف HTML أكبر من 30 ميجابايت.");
+      const parsed = new DOMParser().parseFromString(await file.text(), "text/html");
+      const cards = Array.from(parsed.querySelectorAll(".fDZMyq_cell"));
+      if (!cards.length) throw new Error("لم نعثر على بطاقات أصناف في ملف HTML. تأكد أنه ملف محفوظ من صفحة المنيو.");
+      const digits = (v: string) => v.replace(/[٠-٩۰-۹]/g, d => String("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹".indexOf(d) % 10));
+      const found: Array<{name:string;price:number;category_name:string;description:string;image_data:string}> = [];
+      for (const card of cards) {
+        const name = card.querySelector(".fDZMyq_title")?.textContent?.trim() ?? "";
+        const priceText = Array.from(card.querySelectorAll("span")).map(n => n.textContent?.trim() ?? "").find(v => /^\d+(?:[.,]\d{1,2})?$/.test(digits(v)));
+        const price = priceText ? Number(digits(priceText).replace(",", ".")) : NaN;
+        if (!name || !Number.isFinite(price) || price < 0 || price > 1000000) continue;
+        const img = card.querySelector("img")?.getAttribute("src") ?? "";
+        const description = Array.from(card.querySelectorAll("p, .MuiTypography-body2")).map(n => n.textContent?.trim() ?? "").find(v => v && v !== name && v.length > 12 && !/^\d+(?:[.,]\d+)?$/.test(v)) ?? "";
+        const category = card.closest(".jvr85G_wrapper")?.querySelector(".jvr85G_category")?.textContent?.trim() ?? "";
+        found.push({name,price,category_name:category,description,image_data:img.startsWith("data:image/") ? img : ""});
+      }
+      const unique = found.filter((item,i,all) => all.findIndex(other => other.name.toLocaleLowerCase() === item.name.toLocaleLowerCase() && other.price === item.price) === i);
+      if (!unique.length) throw new Error("لم نعثر على أصناف تحتوي على اسم وسعر صالحين.");
+      const categoryMap = new Map(categories.map(c => [c.name_ar.trim().toLocaleLowerCase(),c.$id]));
+      const existing = new Set(products.map(p => p.name_ar.trim().toLocaleLowerCase()));
+      setPdfItems(unique.map(item => {
+        const duplicate = existing.has(item.name.trim().toLocaleLowerCase());
+        return {name:item.name,price:item.price,category_name:item.category_name,category_id:categoryMap.get(item.category_name.trim().toLocaleLowerCase()) ?? categories.find(c => c.is_active !== false)?.$id ?? "",selected:!duplicate,duplicate,description:item.description,image_data:item.image_data};
+      }));
+      setTab("products"); setPdfProgress("");
+      setNotice(`تم استخراج ${unique.length} صنفًا، منها ${unique.filter(x => x.image_data).length} صورة مضمّنة. راجع المعاينة قبل الحفظ.`);
+    } catch (e) { setPdfProgress(""); setError(e instanceof Error ? e.message : "تعذّر تحليل HTML."); }
+    finally { setPdfBusy(false); }
+  }
+
+  async function uploadImportedImage(dataUrl?: string) {
+    if (!dataUrl?.startsWith("data:image/")) return "";
+    const blob = await (await fetch(dataUrl)).blob();
+    const bitmap = await createImageBitmap(blob), ratio = 4 / 3;
+    const width = bitmap.width / bitmap.height > ratio ? bitmap.height * ratio : bitmap.width;
+    const height = bitmap.width / bitmap.height > ratio ? bitmap.height : bitmap.width / ratio;
+    const canvas = document.createElement("canvas"); canvas.width = 1200; canvas.height = 900;
+    const context = canvas.getContext("2d");
+    if (!context) { bitmap.close(); throw new Error("تعذّر تجهيز صورة المنتج."); }
+    context.drawImage(bitmap,(bitmap.width-width)/2,(bitmap.height-height)/2,width,height,0,0,1200,900); bitmap.close();
+    const image = await new Promise<Blob>((resolve,reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error("تعذّر معالجة الصورة.")),"image/webp",0.88));
+    const form = new FormData(); form.set("file",new File([image],"menu-import.webp",{type:"image/webp"}));
+    const response = await fetch("/api/admin/menu-image",{method:"POST",body:form}), result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error ?? "فشل رفع صورة المنتج.");
+    return result.fileId as string;
+  }
+
   async function importPdfItems() {
     const selected = pdfItems.filter(item => item.selected);
     if (!selected.length) { setError("حدد صنفًا واحدًا على الأقل للاستيراد."); return; }
@@ -624,13 +676,14 @@ export default function AdminHomePage() {
     const failures: string[] = [];
     for (const item of selected) {
       try {
+        const imageId = item.image_data ? await uploadImportedImage(item.image_data) : "";
         const response = await fetch("/api/admin/menu", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             kind: "products", category_id: item.category_id,
             name_ar: item.name, name_en: item.name,
-            description_ar: "", description_en: "", price: item.price,
-            image_id: "", is_available: true, is_featured: false,
+            description_ar: item.description ?? "", description_en: "", price: item.price,
+            image_id: imageId, is_available: true, is_featured: false,
             sort_order: products.length + imported,
           }),
         });
@@ -702,6 +755,8 @@ export default function AdminHomePage() {
         </div>
         {tab === "products" ? <>
           <input ref={pdfInputRef} type="file" accept="application/pdf,.pdf,.xlsx,.csv,.tsv,.txt" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void extractPdf(file); }} />
+          <input ref={htmlInputRef} type="file" accept=".html,.htm,text/html" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void extractHtmlMenu(file); event.currentTarget.value = ""; }} />
+          <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => htmlInputRef.current?.click()}>⇧ استيراد أصناف من HTML</button>
           <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => void extractPdf()}>{pdfBusy ? "جارٍ قراءة المنيو..." : "⇧ استيراد من رابط المنيو"}</button>
           <button type="button" className="admin-secondary-button" onClick={downloadMenuExcelTemplate}>⇩ تنزيل نموذج Excel</button>
           <button type="button" className="admin-secondary-button" disabled={pdfBusy} onClick={() => pdfInputRef.current?.click()}>رفع نموذج Excel أو PDF</button>
@@ -716,9 +771,10 @@ export default function AdminHomePage() {
       {pdfItems.length ? <section className="admin-editor">
         <div className="admin-editor-heading"><h2>مراجعة الأصناف المستخرجة ({pdfItems.length})</h2><button type="button" onClick={() => setPdfItems([])} aria-label="إغلاق">×</button></div>
         <p>راجع الاسم والسعر والتصنيف. الأصناف المكررة غير محددة تلقائيًا، ولن يُحفظ شيء قبل الضغط على زر الاستيراد.</p>
-        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>اختيار</th><th>اسم الصنف</th><th>السعر</th><th>التصنيف</th><th>ملاحظة</th></tr></thead><tbody>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>اختيار</th><th>الصورة</th><th>اسم الصنف</th><th>السعر</th><th>التصنيف</th><th>ملاحظة</th></tr></thead><tbody>
           {pdfItems.map((item, index) => <tr key={index}>
             <td><input type="checkbox" checked={item.selected} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, selected: event.target.checked } : row))} /></td>
+            <td>{item.image_data ? <img src={item.image_data} alt="" style={{ width: 64, height: 48, objectFit: "cover", borderRadius: 8 }} /> : <span className="admin-status off">بدون صورة</span>}</td>
             <td><input aria-label="اسم الصنف" value={item.name} maxLength={160} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, name: event.target.value } : row))} /></td>
             <td><input aria-label="السعر" type="number" min="0" max="1000000" step="0.01" value={item.price} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, price: Number(event.target.value) } : row))} /></td>
             <td><select aria-label="التصنيف" value={item.category_id} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, category_id: event.target.value } : row))}><option value="">اختر تصنيفًا</option>{categories.filter(category => category.is_active !== false).map(category => <option key={category.$id} value={category.$id}>{category.name_ar}</option>)}</select></td>
