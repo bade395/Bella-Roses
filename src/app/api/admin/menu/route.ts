@@ -139,6 +139,7 @@ export async function POST(request: Request) {
       description_en: cleanText(body.description_en, 2000),
       price,
       image_id: cleanText(body.image_id, 64),
+      section: body.section === "lounge" ? "lounge" : "restaurant",
       is_available: body.is_available !== false,
       is_featured: body.is_featured === true,
       sort_order: Number.isInteger(body.sort_order) ? Number(body.sort_order) : 0,
