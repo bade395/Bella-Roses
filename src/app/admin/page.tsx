@@ -104,6 +104,7 @@ export default function AdminHomePage() {
   const [pdfItems, setPdfItems] = useState<PdfMenuItem[]>([]);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfProgress, setPdfProgress] = useState("");
+  const [importSection, setImportSection] = useState<"lounge" | "restaurant">("restaurant");
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const htmlInputRef = useRef<HTMLInputElement>(null);
 
@@ -673,7 +674,7 @@ export default function AdminHomePage() {
     if (selected.some(item => !item.name.trim() || !item.category_name.trim() || !Number.isFinite(item.price) || item.price < 0)) {
       setError("أكمل اسم وسعر وتصنيف كل صنف محدد قبل الاستيراد."); return;
     }
-    setPdfBusy(true); setError(""); setNotice("");
+    setPdfBusy(true); setError(""); setNotice(""); setPdfProgress("جارٍ حفظ الأصناف...");
     let imported = 0;
     const failures: string[] = [];
     const resolvedCategories = new Map<string, string>();
@@ -702,11 +703,12 @@ export default function AdminHomePage() {
           if (!categoryId) throw new Error(`تم إرسال إنشاء التصنيف «${categoryName}» لكن لم يصل معرّفه.`);
           resolvedCategories.set(categoryKey, categoryId);
         }
-        const imageId = item.image_data ? await uploadImportedImage(item.image_data) : "";
+        setPdfProgress(`جارٍ استيراد ${imported + 1} من ${selected.length}: ${item.name}`);
+        const imageId = item.image_data ? await Promise.race([uploadImportedImage(item.image_data), new Promise<string>((_, reject) => setTimeout(() => reject(new Error("انتهت مهلة رفع الصورة بعد 25 ثانية.")), 25000))]) : "";
         const response = await fetch("/api/admin/menu", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            kind: "products", category_id: categoryId,
+            kind: "products", category_id: categoryId, section: importSection,
             name_ar: item.name, name_en: item.name,
             description_ar: item.description ?? "", description_en: "", price: item.price,
             image_id: imageId, is_available: true, is_featured: false,
@@ -796,7 +798,8 @@ export default function AdminHomePage() {
 
       {pdfItems.length ? <section className="admin-editor">
         <div className="admin-editor-heading"><h2>مراجعة الأصناف المستخرجة ({pdfItems.length})</h2><button type="button" onClick={() => setPdfItems([])} aria-label="إغلاق">×</button></div>
-        <p>راجع الاسم والسعر والتصنيف. الأصناف المكررة غير محددة تلقائيًا، ولن يُحفظ شيء قبل الضغط على زر الاستيراد.</p>
+        <p>راجع الاسم والسعر والتصنيف، وحدد القسم الذي ستُحفظ فيه الأصناف. الأصناف المكررة غير محددة تلقائيًا.</p>
+        <label className="admin-form-grid">القسم المستهدف<select value={importSection} onChange={event => setImportSection(event.target.value as "lounge" | "restaurant")} disabled={pdfBusy}><option value="lounge">اللاونج</option><option value="restaurant">المطعم</option></select></label>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>اختيار</th><th>الصورة</th><th>اسم الصنف</th><th>السعر</th><th>التصنيف</th><th>ملاحظة</th></tr></thead><tbody>
           {pdfItems.map((item, index) => <tr key={index}>
             <td><input type="checkbox" checked={item.selected} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, selected: event.target.checked } : row))} /></td>
