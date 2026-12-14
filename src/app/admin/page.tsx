@@ -636,11 +636,13 @@ export default function AdminHomePage() {
       }
       const unique = found.filter((item,i,all) => all.findIndex(other => other.name.toLocaleLowerCase() === item.name.toLocaleLowerCase() && other.price === item.price) === i);
       if (!unique.length) throw new Error("لم نعثر على أصناف تحتوي على اسم وسعر صالحين.");
-      const categoryMap = new Map(categories.map(c => [c.name_ar.trim().toLocaleLowerCase(),c.$id]));
+      const normalizeCategory = (value: string) => value.normalize("NFKC").toLocaleLowerCase().replace(/[\u064B-\u065F\u0670ـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
+      const categoryMap = new Map(categories.flatMap(c => [[normalizeCategory(c.name_ar),c.$id] as const,[normalizeCategory(c.name_en),c.$id] as const]));
       const existing = new Set(products.map(p => p.name_ar.trim().toLocaleLowerCase()));
       setPdfItems(unique.map(item => {
         const duplicate = existing.has(item.name.trim().toLocaleLowerCase());
-        return {name:item.name,price:item.price,category_name:item.category_name,category_id:categoryMap.get(item.category_name.trim().toLocaleLowerCase()) ?? categories.find(c => c.is_active !== false)?.$id ?? "",selected:!duplicate,duplicate,description:item.description,image_data:item.image_data};
+        const categoryName = item.category_name.trim() || "غير مصنف";
+        return {name:item.name,price:item.price,category_name:categoryName,category_id:categoryMap.get(normalizeCategory(categoryName)) ?? "__new__",selected:!duplicate,duplicate,description:item.description,image_data:item.image_data};
       }));
       setTab("products"); setPdfProgress("");
       setNotice(`تم استخراج ${unique.length} صنفًا، منها ${unique.filter(x => x.image_data).length} صورة مضمّنة. راجع المعاينة قبل الحفظ.`);
@@ -668,19 +670,43 @@ export default function AdminHomePage() {
   async function importPdfItems() {
     const selected = pdfItems.filter(item => item.selected);
     if (!selected.length) { setError("حدد صنفًا واحدًا على الأقل للاستيراد."); return; }
-    if (selected.some(item => !item.category_id || !item.name.trim() || !Number.isFinite(item.price) || item.price < 0)) {
+    if (selected.some(item => !item.name.trim() || !item.category_name.trim() || !Number.isFinite(item.price) || item.price < 0)) {
       setError("أكمل اسم وسعر وتصنيف كل صنف محدد قبل الاستيراد."); return;
     }
     setPdfBusy(true); setError(""); setNotice("");
     let imported = 0;
     const failures: string[] = [];
+    const resolvedCategories = new Map<string, string>();
+    const normalizeImportedCategory = (value: string) => value.normalize("NFKC").toLocaleLowerCase()
+      .replace(/[\u064B-\u065F\u0670ـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي")
+      .replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
     for (const item of selected) {
       try {
+        const categoryName = item.category_name.trim() || "غير مصنف";
+        const categoryKey = normalizeImportedCategory(categoryName);
+        let categoryId = item.category_id && item.category_id !== "__new__" ? item.category_id : resolvedCategories.get(categoryKey) ?? "";
+        if (!categoryId) {
+          const existing = categories.find(category => category.is_active !== false &&
+            [category.name_ar, category.name_en].some(name => normalizeImportedCategory(name) === categoryKey));
+          categoryId = existing?.$id ?? "";
+        }
+        if (!categoryId) {
+          const categoryResponse = await fetch("/api/admin/menu", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ kind: "categories", name_ar: categoryName, name_en: categoryName, is_active: true, sort_order: categories.length + resolvedCategories.size }),
+          });
+          const categoryResult = await categoryResponse.json().catch(() => ({}));
+          if (!categoryResponse.ok) throw new Error(categoryResult.error ?? `تعذّر إنشاء التصنيف «${categoryName}»`);
+          const created = categoryResult.row ?? categoryResult;
+          categoryId = String(created.$id ?? "");
+          if (!categoryId) throw new Error(`تم إرسال إنشاء التصنيف «${categoryName}» لكن لم يصل معرّفه.`);
+          resolvedCategories.set(categoryKey, categoryId);
+        }
         const imageId = item.image_data ? await uploadImportedImage(item.image_data) : "";
         const response = await fetch("/api/admin/menu", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            kind: "products", category_id: item.category_id,
+            kind: "products", category_id: categoryId,
             name_ar: item.name, name_en: item.name,
             description_ar: item.description ?? "", description_en: "", price: item.price,
             image_id: imageId, is_available: true, is_featured: false,
@@ -777,7 +803,7 @@ export default function AdminHomePage() {
             <td>{item.image_data ? <img src={item.image_data} alt="" style={{ width: 64, height: 48, objectFit: "cover", borderRadius: 8 }} /> : <span className="admin-status off">بدون صورة</span>}</td>
             <td><input aria-label="اسم الصنف" value={item.name} maxLength={160} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, name: event.target.value } : row))} /></td>
             <td><input aria-label="السعر" type="number" min="0" max="1000000" step="0.01" value={item.price} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, price: Number(event.target.value) } : row))} /></td>
-            <td><select aria-label="التصنيف" value={item.category_id} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, category_id: event.target.value } : row))}><option value="">اختر تصنيفًا</option>{categories.filter(category => category.is_active !== false).map(category => <option key={category.$id} value={category.$id}>{category.name_ar}</option>)}</select></td>
+            <td><select aria-label="التصنيف" value={item.category_id} onChange={event => setPdfItems(current => current.map((row, i) => i === index ? { ...row, category_id: event.target.value } : row))}><option value="">اختر تصنيفًا</option>{item.category_id === "__new__" ? <option value="__new__">إنشاء تصنيف تلقائي: {item.category_name}</option> : null}{categories.filter(category => category.is_active !== false).map(category => <option key={category.$id} value={category.$id}>{category.name_ar}</option>)}</select></td>
             <td>{item.duplicate ? <span className="admin-status off">قد يكون مكررًا</span> : item.reviewRequired ? <span className="admin-status off">{item.reviewReason}</span> : item.category_name || "راجع التصنيف"}</td>
           </tr>)}
         </tbody></table></div>
