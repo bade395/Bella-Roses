@@ -73,7 +73,7 @@ export async function GET(request: Request) {
     const safeOrders = staff.readOnly ? redactViewerData(orders.payload.rows ?? []) : (orders.payload.rows ?? []);
     const safeTables = ((tables.payload.rows ?? []) as Array<Record<string, unknown>>).map((row) => {
       const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : row;
-      const safe = { ...row, qr_token: undefined, tenant_id: undefined, branch_id: undefined };
+      const safe: Record<string, unknown> = { ...row, qr_token: undefined, tenant_id: undefined, branch_id: undefined };
       if (row.data && typeof row.data === "object") safe.data = { ...data, qr_token: undefined, tenant_id: undefined, branch_id: undefined };
       return safe;
     });
