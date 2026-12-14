@@ -146,7 +146,7 @@ export default function AdminTablesPage() {
           <div className="admin-editor-actions">
             <button className="admin-primary-button" disabled={saving}>{saving ? "جارٍ الإضافة..." : "＋ إنشاء الطاولة ورمز QR"}</button>
           </div>
-        </form>
+        </form> : null}
 
         <div className="admin-tables-heading">
           <h2>الطاولات المسجلة</h2>
