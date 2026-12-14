@@ -199,7 +199,10 @@ export async function PATCH(request: Request) {
     } else if (["is_active", "is_available", "is_featured"].includes(field)) {
       if (typeof value !== "boolean") return jsonError("قيمة الحالة غير صالحة.");
       data[field] = value;
-    } else if (field === "section") {\n      if (value !== "lounge" && value !== "restaurant") return jsonError("القسم المحدد غير صالح.");\n      data.section = value;\n    } else if (field === "category_id" || field === "image_id") {
+    } else if (field === "section") {
+      if (value !== "lounge" && value !== "restaurant") return jsonError("القسم المحدد غير صالح.");
+      data.section = value;
+    } else if (field === "category_id" || field === "image_id") {
       const cleaned = cleanText(value, field === "category_id" ? 36 : 64, field === "category_id");
       if (cleaned === null) return jsonError("القيمة المرتبطة غير صالحة.");
       data[field] = cleaned;
