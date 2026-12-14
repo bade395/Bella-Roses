@@ -73,7 +73,11 @@ export async function GET() {
     const rows = Array.isArray(payload.rows) ? payload.rows.map((raw: unknown) => {
       const row = raw as Record<string, unknown>;
       const data = row.data && typeof row.data === "object" ? row.data as Record<string, unknown> : {};
-      const safe = { ...row, ...data } as TableRow & Record<string, unknown>; delete safe.qr_token; delete safe.tenant_id; delete safe.branch_id; return safe;
+      const safe: Record<string, unknown> = { ...row, ...data };
+      delete safe.qr_token;
+      delete safe.tenant_id;
+      delete safe.branch_id;
+      return safe;
     }) : [];
     return NextResponse.json({ rows });
   } catch (error) {
