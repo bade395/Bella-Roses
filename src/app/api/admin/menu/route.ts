@@ -175,7 +175,7 @@ export async function PATCH(request: Request) {
 
   const allowed = kind === "categories"
     ? ["name_ar", "name_en", "description_ar", "description_en", "is_active", "sort_order"]
-    : ["category_id", "name_ar", "name_en", "description_ar", "description_en", "price", "image_id", "is_available", "is_featured", "sort_order"];
+    : ["category_id", "name_ar", "name_en", "description_ar", "description_en", "price", "image_id", "section", "is_available", "is_featured", "sort_order"];
   const data: Record<string, unknown> = {};
   for (const field of allowed) {
     if (!(field in body)) continue;
@@ -198,7 +198,7 @@ export async function PATCH(request: Request) {
     } else if (["is_active", "is_available", "is_featured"].includes(field)) {
       if (typeof value !== "boolean") return jsonError("قيمة الحالة غير صالحة.");
       data[field] = value;
-    } else if (field === "category_id" || field === "image_id") {
+    } else if (field === "section") {\n      if (value !== "lounge" && value !== "restaurant") return jsonError("القسم المحدد غير صالح.");\n      data.section = value;\n    } else if (field === "category_id" || field === "image_id") {
       const cleaned = cleanText(value, field === "category_id" ? 36 : 64, field === "category_id");
       if (cleaned === null) return jsonError("القيمة المرتبطة غير صالحة.");
       data[field] = cleaned;
