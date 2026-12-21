@@ -54,7 +54,7 @@ export default function OperationsOverviewPage() {
         <div className="admin-header-actions">
           <Link className="admin-tables-link" href="/admin/orders">الطلبات</Link>
           <Link className="admin-tables-link" href="/admin/reports">التقارير</Link>
-          <Link className="admin-tables-link" href="/admin">المنيو</Link>
+          <Link className="admin-tables-link" href="/admin">المنيو</Link><Link className="admin-tables-link" href="/admin/erp">مركز ERP</Link>
         </div>
       </header>
       <section className="admin-dashboard-content admin-menu-content">
