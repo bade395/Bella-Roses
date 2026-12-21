@@ -65,7 +65,8 @@ export async function GET(request: Request) {
       branchId: branch,
       accounts: accounts.map(r => ({ $id: r.$id, ...rowData(r) })),
       categories: categories.map(r => ({ $id: r.$id, ...rowData(r) })),
-      entries: entries.map(r => ({ $id: r.$id, ...rowData(r) })),\n      balances: Object.fromEntries(accounts.map(row => { const account = rowData(row); const balance = Number(account.opening_balance_minor || 0) + allEntries.filter(entry => rowData(entry).account_id === row.$id).reduce((sum, entry) => sum + (rowData(entry).direction === "credit" ? 1 : -1) * Number(rowData(entry).amount_minor || 0), 0); return [String(row.$id), balance]; })),
+      entries: entries.map(r => ({ $id: r.$id, ...rowData(r) })),
+      balances: Object.fromEntries(accounts.map(row => { const account = rowData(row); const balance = Number(account.opening_balance_minor || 0) + allEntries.filter(entry => rowData(entry).account_id === row.$id).reduce((sum, entry) => sum + (rowData(entry).direction === "credit" ? 1 : -1) * Number(rowData(entry).amount_minor || 0), 0); return [String(row.$id), balance]; })),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("[finance] load", error);
