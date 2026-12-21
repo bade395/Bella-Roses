@@ -47,7 +47,7 @@ export async function GET() {
     return NextResponse.json({
       branchId: branch,
       mappings: Object.fromEntries(mappings.map(row => { const d = dataOf(row); return [String(d.mapping_key), String(d.account_id)]; })),
-      accounts: accounts.map(row => ({ $id: row.$id, ...dataOf(row) })).filter(a => a.is_active === true),
+      accounts: accounts.map(row => ({ $id: String(row.$id), ...dataOf(row) })).filter((a: Row) => a.is_active === true),
       specs: Object.entries(SPECS).map(([key, value]) => ({ key, ...value })),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
