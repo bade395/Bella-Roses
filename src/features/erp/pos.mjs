@@ -18,17 +18,8 @@ export function createPosSale({ staff, tenantId, branchId, actorId, invoiceNo, p
     kind: "pos.sale",
     idempotencyKey,
     invoice,
-    payment: Object.freeze({
-      method: paymentMethod,
-      amountMinor: invoice.totalMinor,
-      status: "recorded",
-      occurredAt: invoice.occurredAt,
-    }),
-    ledger: Object.freeze({
-      tenantId, branchId, actorId, reference: invoice.invoiceNo,
-      kind: "pos.sale", amountMinor: invoice.totalMinor, direction: "credit",
-      occurredAt: invoice.occurredAt,
-    }),
+    payment: Object.freeze({ method: paymentMethod, amountMinor: invoice.totalMinor, status: "recorded", occurredAt: invoice.occurredAt }),
+    ledger: Object.freeze({ tenantId, branchId, actorId, reference: invoice.invoiceNo, kind: "pos.sale", amountMinor: invoice.totalMinor, direction: "credit", occurredAt: invoice.occurredAt }),
   });
 }
 
@@ -38,10 +29,8 @@ export function openCashShift({ staff, tenantId, branchId, actorId, openingFloat
   const id = requiredText(shiftId, "INVALID_SHIFT_ID", 64);
   const amountMinor = toMinorUnits(openingFloat);
   return Object.freeze({
-    id, tenantId, branchId, actorId, state: "open",
-    openingFloatMinor: amountMinor,
-    openedAt: occurredAt ?? new Date().toISOString(),
-    closedAt: null, closingCountMinor: null, expectedCashMinor: null, varianceMinor: null,
+    id, tenantId, branchId, actorId, state: "open", openingFloatMinor: amountMinor,
+    openedAt: occurredAt ?? new Date().toISOString(), closedAt: null, closingCountMinor: null, expectedCashMinor: null, varianceMinor: null,
   });
 }
 
@@ -49,26 +38,25 @@ export function closeCashShift({ staff, shift, countedCash, cashSalesMinor, cash
   if (!shift || shift.state !== "open") throw new Error("SHIFT_NOT_OPEN");
   assertBranchAccess(staff, shift.tenantId, shift.branchId);
   if (staff.id !== shift.actorId && !staff.permissions?.includes("pos.close_shift")) throw new Error("SHIFT_CLOSE_FORBIDDEN");
-  if (!Number.isSafeInteger(cashSalesMinor) || cashSalesMinor < 0 ||
-      !Number.isSafeInteger(cashRefundsMinor) || cashRefundsMinor < 0) throw new Error("INVALID_CASH_TOTALS");
+  if (!Number.isSafeInteger(cashSalesMinor) || cashSalesMinor < 0 || !Number.isSafeInteger(cashRefundsMinor) || cashRefundsMinor < 0) throw new Error("INVALID_CASH_TOTALS");
   const closingCountMinor = toMinorUnits(countedCash);
   const expectedCashMinor = shift.openingFloatMinor + cashSalesMinor - cashRefundsMinor;
   if (expectedCashMinor < 0) throw new Error("NEGATIVE_EXPECTED_CASH");
   const nextState = SHIFT_STATES[shift.state]?.includes("closed") ? "closed" : null;
   if (!nextState) throw new Error("INVALID_SHIFT_TRANSITION");
-  return Object.freeze({
-    ...shift, state: nextState, closedAt: closedAt ?? new Date().toISOString(),
-    closingCountMinor, expectedCashMinor, varianceMinor: closingCountMinor - expectedCashMinor,
-  });
+  return Object.freeze({ ...shift, state: nextState, closedAt: closedAt ?? new Date().toISOString(), closingCountMinor, expectedCashMinor, varianceMinor: closingCountMinor - expectedCashMinor });
 }
 
-export function createCashRefund({ staff, tenantId, branchId, actorId, invoiceNo, amount, reason, idempotencyKey, occurredAt }) {
+export function createCashRefund({ staff, tenantId, branchId, actorId, invoiceNo, amount, originalInvoiceTotalMinor, alreadyRefundedMinor = 0, reason, idempotencyKey, occurredAt }) {
   assertBranchAccess(staff, tenantId, branchId);
   if (staff.id !== actorId) throw new Error("ACTOR_MISMATCH");
   if (!staff.permissions?.includes("pos.void")) throw new Error("REFUND_FORBIDDEN");
   assertIdempotencyKey(idempotencyKey);
   const amountMinor = toMinorUnits(amount);
   if (amountMinor <= 0) throw new Error("INVALID_REFUND_AMOUNT");
+  if (!Number.isSafeInteger(originalInvoiceTotalMinor) || originalInvoiceTotalMinor <= 0 ||
+      !Number.isSafeInteger(alreadyRefundedMinor) || alreadyRefundedMinor < 0 || alreadyRefundedMinor > originalInvoiceTotalMinor) throw new Error("INVALID_REFUND_BALANCE");
+  if (amountMinor > originalInvoiceTotalMinor - alreadyRefundedMinor) throw new Error("REFUND_EXCEEDS_REMAINING_BALANCE");
   return Object.freeze({
     kind: "pos.refund", idempotencyKey, tenantId, branchId, actorId,
     reference: requiredText(invoiceNo, "INVALID_INVOICE_REFERENCE", 40),
