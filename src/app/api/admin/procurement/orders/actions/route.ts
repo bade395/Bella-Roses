@@ -71,7 +71,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "تم اعتماد أمر الشراء." });
     }
     if (order.status !== "approved" && order.status !== "partially_received") return fail("اعتمد أمر الشراء قبل تسجيل الاستلام.", 409);
-    if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 100) return fail("أدخل كميات الأصناف المستلمة.");
+    if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 25) return fail("أدخل كميات الأصناف المستلمة.");
     const [lineRows, inventoryRows] = await Promise.all([
       list(T.lines, staff.tenantId, String(body.branch_id), String(body.order_id)),
       db(`/tablesdb/${DB}/tables/inventory_items/rows?${[q("equal","tenant_id",[staff.tenantId]),q("equal","branch_id",[body.branch_id]),q("limit",undefined,[200])].map(x=>"queries[]="+encodeURIComponent(x)).join("&")}`)
