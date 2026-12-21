@@ -72,7 +72,14 @@ export async function POST(request: Request) {
     }
     if (order.status !== "approved" && order.status !== "partially_received") return fail("اعتمد أمر الشراء قبل تسجيل الاستلام.", 409);
     if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 25) return fail("أدخل كميات الأصناف المستلمة.");
-    const receiptId = String(body.receipt_id);\n    try {\n      const priorReceipt = await get(T.receipts, receiptId);\n      const prior = dataOf(priorReceipt);\n      if (prior.tenant_id === staff.tenantId && prior.branch_id === body.branch_id && prior.purchase_order_id === body.order_id && prior.status === "posted") return NextResponse.json({ receipt_id: receiptId, status: "already_posted", message: "سند الاستلام مسجل بالفعل؛ لم تتم إضافة الكميات مرة أخرى." });\n      return fail("معرّف سند الاستلام مستخدم مسبقًا.", 409);\n    } catch (error) { if ((error as Error & { status?: number }).status !== 404) throw error; }\n    const [lineRows, inventoryRows] = await Promise.all([
+    const receiptId = String(body.receipt_id);
+    try {
+      const priorReceipt = await get(T.receipts, receiptId);
+      const prior = dataOf(priorReceipt);
+      if (prior.tenant_id === staff.tenantId && prior.branch_id === body.branch_id && prior.purchase_order_id === body.order_id && prior.status === "posted") return NextResponse.json({ receipt_id: receiptId, status: "already_posted", message: "سند الاستلام مسجل بالفعل؛ لم تتم إضافة الكميات مرة أخرى." });
+      return fail("معرّف سند الاستلام مستخدم مسبقًا.", 409);
+    } catch (error) { if ((error as Error & { status?: number }).status !== 404) throw error; }
+    const [lineRows, inventoryRows] = await Promise.all([
       list(T.lines, staff.tenantId, String(body.branch_id), String(body.order_id)),
       db(`/tablesdb/${DB}/tables/inventory_items/rows?${[q("equal","tenant_id",[staff.tenantId]),q("equal","branch_id",[body.branch_id]),q("limit",undefined,[200])].map(x=>"queries[]="+encodeURIComponent(x)).join("&")}`)
     ]);
