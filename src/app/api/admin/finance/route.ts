@@ -58,9 +58,7 @@ export async function GET(request: Request) {
   const branch = requested && staff.branchIds.includes(requested) ? requested : staff.branchIds[0];
   if (!branch) return fail("لا يوجد فرع مفعّل لحسابك.", 403);
   try {
-    const [accounts, categories, entries] = await Promise.all([
-      list(T.accounts, staff.tenantId, branch), list(T.categories, staff.tenantId, branch), list(T.ledger, staff.tenantId, branch),
-    ]);
+    const [accounts, categories, entries, allEntries] = await Promise.all([\n      list(T.accounts, staff.tenantId, branch), list(T.categories, staff.tenantId, branch), list(T.ledger, staff.tenantId, branch), listAll(T.ledger, staff.tenantId, branch),\n    ]);
     return NextResponse.json({
       branchId: branch,
       accounts: accounts.map(r => ({ $id: r.$id, ...rowData(r) })),
