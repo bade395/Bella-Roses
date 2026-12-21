@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID } from "@/lib/admin-auth";
 import { getStaffUser } from "@/lib/staff-permissions";
+import { buildSourcePosting } from "@/features/erp/posting.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +25,11 @@ async function db(path: string, init: RequestInit = {}) {
 async function get(table: string, id: string) { return db(`/tablesdb/${DB}/tables/${table}/rows/${encodeURIComponent(id)}`); }
 async function list(table: string, tenant: string, branch: string, orderId: string) {
   const queries = [q("equal", "tenant_id", [tenant]), q("equal", "branch_id", [branch]), q("equal", "purchase_order_id", [orderId]), q("limit", undefined, [100])];
+  const result = await db(`/tablesdb/${DB}/tables/${table}/rows?${queries.map(x => "queries[]=" + encodeURIComponent(x)).join("&")}`);
+  return Array.isArray(result.rows) ? result.rows as Row[] : [];
+}
+async function listBranch(table: string, tenant: string, branch: string) {
+  const queries = [q("equal", "tenant_id", [tenant]), q("equal", "branch_id", [branch]), q("limit", undefined, [200])];
   const result = await db(`/tablesdb/${DB}/tables/${table}/rows?${queries.map(x => "queries[]=" + encodeURIComponent(x)).join("&")}`);
   return Array.isArray(result.rows) ? result.rows as Row[] : [];
 }
@@ -115,6 +121,39 @@ export async function POST(request: Request) {
     }
     operations.push({ action: "create", databaseId: DB, tableId: T.receipts, rowId: receiptId, data: { tenant_id: staff.tenantId, branch_id: body.branch_id, purchase_order_id: body.order_id, receipt_number: `GR-${now.slice(0,10).replaceAll("-","")}-${receiptId.slice(0,8).toUpperCase()}`, status: "posted", received_by: staff.id, received_at: now, notes: typeof body.notes === "string" ? body.notes.trim().slice(0,2000) : "" } });
     operations.push({ action: "update", databaseId: DB, tableId: T.orders, rowId: String(body.order_id), data: { status: hasRemaining ? "partially_received" : "received", received_at: hasRemaining ? null : now } });
+    if (receiptTotal > 0) {
+      const [mappingRows, accountRows] = await Promise.all([
+        listBranch("finance_posting_mappings", staff.tenantId, String(body.branch_id)),
+        listBranch("finance_accounts", staff.tenantId, String(body.branch_id)),
+      ]);
+      const mappings = new Map(mappingRows.map(raw => { const d = dataOf(raw); return [String(d.mapping_key), String(d.account_id)] as const; }));
+      const inventoryAccountId = mappings.get("purchase_inventory");
+      const payableAccountId = mappings.get("purchase_payable");
+      const accounts = new Map(accountRows.map(raw => [String(raw.$id), dataOf(raw)]));
+      const inventoryAccount = inventoryAccountId ? accounts.get(inventoryAccountId) : undefined;
+      const payableAccount = payableAccountId ? accounts.get(payableAccountId) : undefined;
+      if (!inventoryAccount || inventoryAccount.is_active !== true || inventoryAccount.account_type !== "inventory_asset" ||
+          !payableAccount || payableAccount.is_active !== true || payableAccount.account_type !== "payable") {
+        return fail("لا يمكن اعتماد استلام المشتريات قبل ضبط حساب أصل المخزون وحساب الموردين من إعدادات الترحيل المحاسبي لهذا الفرع.", 409);
+      }
+      const sourcePosting = buildSourcePosting({
+        sourceType: "purchase_receipt", sourceId: receiptId, amountMinor: Math.round(receiptTotal * 100),
+        inventoryAccountId, payableAccountId,
+      });
+      const journalId = randomUUID();
+      const journalNumber = `GJ-${now.slice(0,10).replaceAll("-","")}-${journalId.slice(0,8).toUpperCase()}`;
+      operations.push({ action: "create", databaseId: DB, tableId: "finance_journals", rowId: journalId, data: {
+        tenant_id: staff.tenantId, branch_id: body.branch_id, journal_number: journalNumber,
+        source_type: sourcePosting.sourceType, source_id: receiptId, description: sourcePosting.description,
+        total_debit_minor: sourcePosting.amountMinor, total_credit_minor: sourcePosting.amountMinor,
+        idempotency_key: `receipt_${receiptId}`, created_by: staff.id,
+      } });
+      for (const line of sourcePosting.lines) operations.push({ action: "create", databaseId: DB, tableId: "finance_journal_lines", rowId: randomUUID(), data: {
+        tenant_id: staff.tenantId, branch_id: body.branch_id, journal_id: journalId,
+        account_id: line.accountId, direction: line.direction, amount_minor: line.amountMinor,
+        description: sourcePosting.description,
+      } });
+    }
     await transact(operations);
     return NextResponse.json({ receipt_id: receiptId, receipt_total: Math.round(receiptTotal * 100) / 100, status: hasRemaining ? "partially_received" : "received", message: "تم تسجيل الاستلام وترحيل الكميات للمخزون بحركة واحدة ذرّية." }, { status: 201 });
   } catch (error) {
