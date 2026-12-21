@@ -208,6 +208,7 @@ export default function AdminOrdersPage() {
           <Link className="admin-tables-link" href="/admin/orders/archive">أرشيف الطلبات</Link>
           <Link className="admin-tables-link" href="/admin/reports">تقارير المبيعات</Link>
           <Link className="admin-tables-link" href="/admin/tables">الطاولات و QR</Link>
+          <Link className="admin-tables-link" href="/admin/kitchen">شاشة المطبخ KDS ↗</Link>
           <Link className="admin-tables-link" href="/admin/orders/display">شاشة عرض الكافيه ↗</Link>
         </div>
       </header>
