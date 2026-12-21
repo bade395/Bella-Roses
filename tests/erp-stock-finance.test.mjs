@@ -14,11 +14,17 @@ test("inventory movements require branch scope, permission, actor and idempotenc
     reason: "Opening stock", idempotencyKey: "stock_request_000001",
   });
   assert.equal(movement.quantity, 5);
+  assert.equal(movement.stockDelta, 5);
   assert.throws(() => postInventoryMovement({
     staff: { ...manager, permissions: [] }, tenantId: "tenant-1", branchId: "branch-1", actorId: "manager-1",
     itemId: "coffee-beans", quantity: 1, unit: "kg", direction: "in",
     reason: "Restock", idempotencyKey: "stock_request_000002",
   }), /PERMISSION_DENIED/);
+  assert.throws(() => postInventoryMovement({
+    staff: manager, tenantId: "tenant-1", branchId: "branch-1", actorId: "manager-1",
+    itemId: "coffee-beans", quantity: 1, unit: "kg", direction: "adjustment",
+    reason: "Correction", idempotencyKey: "stock_request_000003",
+  }), /INVALID_ADJUSTMENT_DIRECTION/);
 });
 
 test("stock balance is derived from append-only movements and blocks negative stock", () => {
