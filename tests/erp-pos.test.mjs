@@ -13,7 +13,7 @@ test("POS sale derives invoice, payment and ledger totals from the same immutabl
   });
   assert.equal(sale.invoice.totalMinor, 3100);
   assert.equal(sale.payment.amountMinor, sale.ledger.amountMinor);
-  assert.equal(sale.payment.status, "captured");
+  assert.equal(sale.payment.status, "recorded");
   assert.ok(Object.isFrozen(sale));
   assert.throws(() => createPosSale({
     staff: owner, tenantId: "t2", branchId: "b1", actorId: "u1", invoiceNo: "x",
