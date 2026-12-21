@@ -21,8 +21,8 @@ async function db(path: string, init: RequestInit = {}) {
   if (!response.ok) { const e = new Error(typeof payload.message === "string" ? payload.message : "APPWRITE"); (e as Error & { status?: number }).status = response.status; throw e; }
   return payload;
 }
-async function list(table: string, tenant: string, branch: string) {
-  const qs = [query("equal", "tenant_id", [tenant]), query("equal", "branch_id", [branch]), query("orderDesc", "$createdAt"), query("limit", undefined, [100])];
+async function list(table: string, tenant: string, branch: string, extra: string[] = []) {
+  const qs = [query("equal", "tenant_id", [tenant]), query("equal", "branch_id", [branch]), ...extra, query("orderDesc", "$createdAt"), query("limit", undefined, [100])];
   const result = await db(`/tablesdb/${DB}/tables/${table}/rows?${qs.map(x => "queries[]=" + encodeURIComponent(x)).join("&")}`);
   return Array.isArray(result.rows) ? result.rows as Row[] : [];
 }
@@ -46,7 +46,7 @@ export async function GET(request: Request) {
       if (!idOk(orderId)) return fail("رقم أمر الشراء غير صالح.");
       const orderRow = await get(TABLES.orders, orderId), order = dataOf(orderRow);
       if (order.tenant_id !== staff.tenantId || order.branch_id !== branch) return fail("أمر الشراء غير موجود.", 404);
-      const lineRows = await list(TABLES.lines, staff.tenantId, branch, orderId);
+      const lineRows = await list(TABLES.lines, staff.tenantId, branch, [query("equal", "purchase_order_id", [orderId])]);
       return NextResponse.json({ order: { $id: orderId, ...order }, items: lineRows.map(row => ({ $id: row.$id, ...dataOf(row) })) }, { headers: { "Cache-Control": "no-store" } });
     }
     const [orders, suppliers] = await Promise.all([list(TABLES.orders, staff.tenantId, branch), list(TABLES.suppliers, staff.tenantId, branch)]);
