@@ -30,7 +30,7 @@ export default function ProcurementPage() {
   const [draftLines, setDraftLines] = useState<DraftLine[]>([{ inventory_item_id: "", quantity: "1", unit_cost: "0" }]);
   const [taxRate, setTaxRate] = useState("15");
   const [orderNotes, setOrderNotes] = useState("");
-  const [expectedAt, setExpectedAt] = useState("");\n  const [receivingOrder, setReceivingOrder] = useState<PurchaseOrder | null>(null);\n  const [receiveLines, setReceiveLines] = useState<ReceiveLine[]>([]);\n  const [actionBusy, setActionBusy] = useState(false);
+  const [expectedAt, setExpectedAt] = useState("");\n  const [receivingOrder, setReceivingOrder] = useState<PurchaseOrder | null>(null);\n  const [receiveLines, setReceiveLines] = useState<ReceiveLine[]>([]);\n  const [actionBusy, setActionBusy] = useState(false);\n  const [receiptRequestId, setReceiptRequestId] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -82,11 +82,11 @@ export default function ProcurementPage() {
     if (picked.length > 25) { setError("يمكن تسجيل 25 بندًا كحد أقصى في سند الاستلام الواحد."); return; }
     setActionBusy(true); setError(""); setNotice("");
     try {
-      const response = await fetch("/api/admin/procurement/orders/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "receive", branch_id: branchId, order_id: receivingOrder.$id, items: picked.map(line => ({ line_id: line.$id, quantity: Number(line.receive_now) })) }) });
+      const response = await fetch("/api/admin/procurement/orders/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "receive", branch_id: branchId, order_id: receivingOrder.$id, receipt_id: receiptRequestId, items: picked.map(line => ({ line_id: line.$id, quantity: Number(line.receive_now) })) }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذّر تسجيل الاستلام.");
       setNotice(data.message || "تم تسجيل الاستلام.");
-      setReceivingOrder(null); setReceiveLines([]); await load();
+      setReceivingOrder(null); setReceiveLines([]); setReceiptRequestId(""); await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذّر تسجيل الاستلام."); }
     finally { setActionBusy(false); }
   }
