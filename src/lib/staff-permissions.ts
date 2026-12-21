@@ -19,14 +19,31 @@ export const STAFF_PERMISSIONS = [
   "orders.read",
   "orders.update",
   "reports.read",
+  "pos.use",
+  "pos.void",
+  "pos.close_shift",
+  "finance.read",
+  "finance.manage",
+  "inventory.read",
+  "inventory.manage",
+  "procurement.read",
+  "procurement.manage",
+  "hr.read",
+  "hr.manage",
+  "attendance.manage",
+  "leave.manage",
+  "payroll.manage",
+  "kitchen.manage",
+  "shifts.manage",
+  "analytics.read",
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
 const ROLE_PERMISSIONS: Record<StaffRole, readonly StaffPermission[]> = {
   owner: STAFF_PERMISSIONS,
-  manager: ["menu.manage", "tables.manage", "orders.read", "orders.update", "reports.read"],
-  cashier: ["orders.read", "orders.update", "reports.read"],
-  kitchen: ["orders.read", "orders.update"],
+  manager: ["menu.manage", "tables.manage", "orders.read", "orders.update", "reports.read", "pos.use", "pos.void", "pos.close_shift", "finance.read", "finance.manage", "inventory.read", "inventory.manage", "procurement.read", "procurement.manage", "hr.read", "hr.manage", "attendance.manage", "leave.manage", "payroll.manage", "kitchen.manage", "shifts.manage", "analytics.read"],
+  cashier: ["orders.read", "orders.update", "reports.read", "pos.use"],
+  kitchen: ["orders.read", "orders.update", "kitchen.manage"],
   service: ["orders.read", "orders.update"],
 };
 
