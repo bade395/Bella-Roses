@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID } from "@/lib/admin-auth";
 import { getStaffUser } from "@/lib/staff-permissions";
+import { buildSourcePosting } from "@/features/erp/posting.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -175,6 +176,41 @@ export async function POST(request: Request) {
       const operations: Array<Record<string, unknown>> = [
         { action: "create", databaseId: DB, tableId: TABLE.invoices, rowId: invoiceId, data: invoiceData },
       ];
+      // Automatic double-entry posting is part of the same transaction as the sale and stock usage.
+      const [postingMappings, financeAccounts] = await Promise.all([
+        list("finance_posting_mappings", staff.tenantId, branchId, [], 100),
+        list("finance_accounts", staff.tenantId, branchId, [], 200),
+      ]);
+      const mappingByKey = new Map(postingMappings.map(raw => { const d = rowData(raw); return [String(d.mapping_key), String(d.account_id)] as const; }));
+      const paymentMappingKey = paymentMethod === "cash" ? "pos_cash" : paymentMethod === "card" ? "pos_card" : "pos_transfer";
+      const paymentAccountId = mappingByKey.get(paymentMappingKey);
+      const revenueAccountId = mappingByKey.get("pos_revenue");
+      const accountById = new Map(financeAccounts.map(raw => [String(raw.$id), rowData(raw)]));
+      const paymentAccount = paymentAccountId ? accountById.get(paymentAccountId) : undefined;
+      const revenueAccount = revenueAccountId ? accountById.get(revenueAccountId) : undefined;
+      const expectedPaymentType = paymentMethod === "cash" ? "cash" : paymentMethod === "card" ? "card_clearing" : "bank";
+      if (!paymentAccount || paymentAccount.is_active !== true || paymentAccount.account_type !== expectedPaymentType ||
+          !revenueAccount || revenueAccount.is_active !== true || revenueAccount.account_type !== "revenue") {
+        return fail("لا يمكن إتمام البيع قبل ضبط حساب وسيلة الدفع وحساب إيرادات المبيعات من إعدادات الترحيل المحاسبي لهذا الفرع.", 409);
+      }
+      const sourcePosting = buildSourcePosting({
+        sourceType: "pos_sale", sourceId: invoiceId, amountMinor: Math.round(total * 100),
+        paymentAccountId, revenueAccountId,
+      });
+      const journalId = randomUUID();
+      const journalNumber = `GJ-${issuedAt.slice(0,10).replaceAll("-","")}-${journalId.slice(0,8).toUpperCase()}`;
+      const journalIdempotencyKey = `pos_${invoiceId}`;
+      operations.push({ action: "create", databaseId: DB, tableId: "finance_journals", rowId: journalId, data: {
+        tenant_id: staff.tenantId, branch_id: branchId, journal_number: journalNumber,
+        source_type: sourcePosting.sourceType, source_id: invoiceId, description: sourcePosting.description,
+        total_debit_minor: sourcePosting.amountMinor, total_credit_minor: sourcePosting.amountMinor,
+        idempotency_key: journalIdempotencyKey, created_by: staff.id,
+      } });
+      for (const line of sourcePosting.lines) operations.push({ action: "create", databaseId: DB, tableId: "finance_journal_lines", rowId: randomUUID(), data: {
+        tenant_id: staff.tenantId, branch_id: branchId, journal_id: journalId,
+        account_id: line.accountId, direction: line.direction, amount_minor: line.amountMinor,
+        description: sourcePosting.description,
+      } });
       const invoiceItems = normalized.map(item => ({ tenant_id: staff.tenantId, branch_id: branchId, invoice_id: invoiceId, ...item }));
       for (const item of invoiceItems) operations.push({ action: "create", databaseId: DB, tableId: TABLE.items, rowId: randomUUID(), data: item });
 
