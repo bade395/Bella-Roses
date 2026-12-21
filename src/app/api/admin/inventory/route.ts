@@ -30,6 +30,22 @@ async function list(table: string, tenant: string, branch: string) {
 async function create(table:string,data:Record<string,unknown>) {
   return db(`/tablesdb/${DB}/tables/${table}/rows`,{method:"POST",body:JSON.stringify({rowId:randomUUID(),data})});
 }
+async function transact(operations: Record<string, unknown>[]) {
+  const tx = await db("/tablesdb/transactions", { method: "POST", body: JSON.stringify({ ttl: 60 }) });
+  const id = String(tx.$id ?? "");
+  if (!id) throw new Error("INVENTORY_TRANSACTION_CREATE");
+  try {
+    await db(`/tablesdb/transactions/${encodeURIComponent(id)}/operations`, { method: "POST", body: JSON.stringify({ operations }) });
+    await db(`/tablesdb/transactions/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ commit: true }) });
+  } catch (error) {
+    await db(`/tablesdb/transactions/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ rollback: true }) }).catch(() => null);
+    throw error;
+  }
+}
+async function get(table: string, id: string) {
+  return db(`/tablesdb/${DB}/tables/${table}/rows/${encodeURIComponent(id)}`);
+}
+
 export async function GET(request:Request) {
   const staff=await getStaffUser("inventory.read");
   if(!staff) return fail("لا تملك صلاحية عرض المخزون.",403);
@@ -65,27 +81,40 @@ export async function POST(request:Request) {
     }
     if(body.action==="movement") {
       if(!validId(body.item_id)) return fail("صنف المخزون غير صالح.");
+      const idempotencyKey=typeof body.idempotency_key==="string"?body.idempotency_key:"";
+      if(!/^[A-Za-z0-9._-]{16,36}$/.test(idempotencyKey)) return fail("مفتاح حركة المخزون غير صالح.");
       const type=String(body.movement_type);
       const allowed=["opening","purchase","adjustment_in","adjustment_out","waste","usage","return"];
       if(!allowed.includes(type)) return fail("نوع حركة المخزون غير صالح.");
       const quantity=Number(body.quantity),cost=Number(body.unit_cost??0);
       if(!Number.isFinite(quantity)||quantity<=0||quantity>10000000||!Number.isFinite(cost)||cost<0||cost>100000000) return fail("الكمية أو التكلفة غير صالحة.");
-      const current=await db(`/tablesdb/${DB}/tables/${ITEMS}/rows/${encodeURIComponent(body.item_id)}`);
+      try {
+        const prior=await get(MOVES,idempotencyKey), priorData=rowData(prior);
+        if(prior.$id===idempotencyKey&&priorData.tenant_id===staff.tenantId&&priorData.branch_id===branch&&priorData.item_id===body.item_id) return NextResponse.json({movement:prior,stock_on_hand:priorData.balance_after,duplicate:true});
+        return fail("مفتاح الحركة مستخدم مسبقًا.",409);
+      } catch(error) { if((error as Error&{status?:number}).status!==404) throw error; }
+      const current=await get(ITEMS,body.item_id);
       const item=rowData(current);
       if(current.$id!==body.item_id||item.tenant_id!==staff.tenantId||item.branch_id!==branch||item.is_active===false) return fail("صنف المخزون غير موجود في هذا الفرع.",404);
       const outgoing=["adjustment_out","waste","usage"].includes(type);
       const oldStock=Number(item.stock_on_hand??0), nextStock=oldStock+(outgoing?-quantity:quantity);
-      if(nextStock<0) return fail("الرصيد غير كافٍ لتنفيذ الصرف.",409);
+      if(!Number.isFinite(oldStock)||nextStock<0) return fail("الرصيد غير كافٍ لتنفيذ الصرف.",409);
       const oldCost=Number(item.average_cost??0);
       const nextCost=type==="purchase"||type==="opening" ? (oldStock+quantity)>0?((oldStock*oldCost)+(quantity*cost))/(oldStock+quantity):cost : oldCost;
-      await db(`/tablesdb/${DB}/tables/${ITEMS}/rows/${encodeURIComponent(body.item_id)}`,{method:"PATCH",body:JSON.stringify({data:{stock_on_hand:nextStock,average_cost:nextCost}})});
-      try {
-        const movement=await create(MOVES,{tenant_id:staff.tenantId,branch_id:branch,item_id:body.item_id,movement_type:type,quantity,unit_cost:cost,balance_after:nextStock,reference:typeof body.reference==="string"?body.reference.slice(0,80):"",notes:typeof body.notes==="string"?body.notes.slice(0,1000):"",created_by:staff.id,occurred_at:new Date().toISOString()});
-        return NextResponse.json({movement,stock_on_hand:nextStock},{status:201});
-      } catch(error) {
-        await db(`/tablesdb/${DB}/tables/${ITEMS}/rows/${encodeURIComponent(body.item_id)}`,{method:"PATCH",body:JSON.stringify({data:{stock_on_hand:oldStock,average_cost:oldCost}})}).catch(()=>null);
+      const movementData={tenant_id:staff.tenantId,branch_id:branch,item_id:body.item_id,movement_type:type,quantity,unit_cost:cost,balance_after:nextStock,reference:typeof body.reference==="string"?body.reference.slice(0,80):"",notes:typeof body.notes==="string"?body.notes.slice(0,1000):"",created_by:staff.id,occurred_at:new Date().toISOString()};
+      const operations=[
+        {action:"update",databaseId:DB,tableId:ITEMS,rowId:String(body.item_id),data:{stock_on_hand:nextStock,average_cost:nextCost}},
+        {action:"create",databaseId:DB,tableId:MOVES,rowId:idempotencyKey,data:movementData},
+      ];
+      try { await transact(operations); }
+      catch(error) {
+        try {
+          const prior=await get(MOVES,idempotencyKey), priorData=rowData(prior);
+          if(prior.$id===idempotencyKey&&priorData.tenant_id===staff.tenantId&&priorData.branch_id===branch&&priorData.item_id===body.item_id) return NextResponse.json({movement:prior,stock_on_hand:priorData.balance_after,duplicate:true});
+        } catch {}
         throw error;
       }
+      return NextResponse.json({movement:{$id:idempotencyKey,...movementData},stock_on_hand:nextStock},{status:201});
     }
     return fail("نوع العملية غير معروف.");
   } catch(error) {
