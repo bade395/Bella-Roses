@@ -26,6 +26,17 @@ async function list(table: string, tenant: string, branch: string, extra: string
   const result = await db(`/tablesdb/${DB}/tables/${table}/rows?${qs.map(v => "queries[]=" + encodeURIComponent(v)).join("&")}`);
   return Array.isArray(result.rows) ? result.rows as Row[] : [];
 }
+async function listAll(table: string, tenant: string, branch: string) {
+  const all: Row[] = [];
+  for (let offset = 0; offset < 100000; offset += 5000) {
+    const qs = [query("equal", "tenant_id", [tenant]), query("equal", "branch_id", [branch]), query("orderDesc", "$createdAt"), query("limit", undefined, [5000]), query("offset", undefined, [offset])];
+    const result = await db(`/tablesdb/${DB}/tables/${table}/rows?${qs.map(v => "queries[]=" + encodeURIComponent(v)).join("&")}`);
+    const page = Array.isArray(result.rows) ? result.rows as Row[] : [];
+    all.push(...page);
+    if (page.length < 5000) return all;
+  }
+  throw new Error("LEDGER_PAGE_LIMIT_REACHED");
+}
 async function get(table: string, id: string) { return db(`/tablesdb/${DB}/tables/${table}/rows/${encodeURIComponent(id)}`); }
 async function transact(operations: Row[]) {
   const tx = await db("/tablesdb/transactions", { method: "POST", body: JSON.stringify({ ttl: 60 }) });
@@ -54,7 +65,7 @@ export async function GET(request: Request) {
       branchId: branch,
       accounts: accounts.map(r => ({ $id: r.$id, ...rowData(r) })),
       categories: categories.map(r => ({ $id: r.$id, ...rowData(r) })),
-      entries: entries.map(r => ({ $id: r.$id, ...rowData(r) })),
+      entries: entries.map(r => ({ $id: r.$id, ...rowData(r) })),\n      balances: Object.fromEntries(accounts.map(row => { const account = rowData(row); const balance = Number(account.opening_balance_minor || 0) + allEntries.filter(entry => rowData(entry).account_id === row.$id).reduce((sum, entry) => sum + (rowData(entry).direction === "credit" ? 1 : -1) * Number(rowData(entry).amount_minor || 0), 0); return [String(row.$id), balance]; })),
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("[finance] load", error);
