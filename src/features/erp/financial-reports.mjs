@@ -1,7 +1,9 @@
 const debitNormal=new Set(["cash","bank","card_clearing","receivable","inventory_asset","expense"]);
 const creditNormal=new Set(["payable","equity","revenue"]);
+/** @param {any} row @returns {Record<string, any>} */
 const dataOf=(row)=>row?.data&&typeof row.data==="object"?row.data:row??{};
 export function buildFinancialReport({accountRows,journalRows,lineRows,branchId}){
+ /** @type {Array<Record<string, any> & {$id:string}>} */
  const accounts=accountRows.map(r=>({$id:String(r.$id),...dataOf(r)})).filter(a=>a.is_active!==false);
  const journals=new Map(journalRows.map(r=>[String(r.$id),dataOf(r)]));
  const totals=new Map();
