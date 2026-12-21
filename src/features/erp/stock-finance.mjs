@@ -9,11 +9,23 @@ function permission(staff, value) {
   if (!staff || staff.readOnly || !staff.permissions?.includes(value)) throw new Error("PERMISSION_DENIED");
 }
 
+function stockDirection(direction, adjustment) {
+  if (direction === "adjustment") {
+    if (!["increase", "decrease"].includes(adjustment)) throw new Error("INVALID_ADJUSTMENT_DIRECTION");
+    return adjustment === "increase" ? 1 : -1;
+  }
+  if (direction === "in") return 1;
+  if (direction === "out") return -1;
+  throw new Error("INVALID_MOVEMENT_DIRECTION");
+}
+
 export function postInventoryMovement({ staff, tenantId, branchId, actorId, itemId, quantity, unit, direction, adjustment = null, reason, reference, idempotencyKey, occurredAt }) {
   assertBranchAccess(staff, tenantId, branchId);
   permission(staff, "inventory.manage");
   if (staff.id !== actorId) throw new Error("ACTOR_MISMATCH");
   assertIdempotencyKey(idempotencyKey);
+  const sign = stockDirection(direction, adjustment);
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1_000_000) throw new Error("INVALID_STOCK_QUANTITY");
   const movement = createInventoryMovement({
     tenantId, branchId, actorId,
     itemId: text(itemId, "INVALID_ITEM_ID", 64),
@@ -21,7 +33,13 @@ export function postInventoryMovement({ staff, tenantId, branchId, actorId, item
     direction, reason: text(reason, "STOCK_REASON_REQUIRED", 240),
     reference: reference ? text(reference, "INVALID_STOCK_REFERENCE", 80) : null,
   });
-  if (direction === "adjustment" && !["increase", "decrease"].includes(adjustment)) throw new Error("INVALID_ADJUSTMENT_DIRECTION");\n  return Object.freeze({ ...movement, adjustment: direction === "adjustment" ? adjustment : null, occurredAt: occurredAt ?? movement.occurredAt, idempotencyKey });
+  return Object.freeze({
+    ...movement,
+    adjustment: direction === "adjustment" ? adjustment : null,
+    stockDelta: sign * quantity,
+    occurredAt: occurredAt ?? movement.occurredAt,
+    idempotencyKey,
+  });
 }
 
 export function calculateStockBalance(movements) {
@@ -29,12 +47,11 @@ export function calculateStockBalance(movements) {
   const totals = new Map();
   for (const movement of movements) {
     if (!movement || typeof movement.itemId !== "string" || typeof movement.unit !== "string" ||
-        !Number.isFinite(movement.quantity) || movement.quantity <= 0 ||
-        !["in", "out", "adjustment"].includes(movement.direction)) throw new Error("INVALID_MOVEMENT_HISTORY");
+        !Number.isFinite(movement.quantity) || movement.quantity <= 0) throw new Error("INVALID_MOVEMENT_HISTORY");
     const current = totals.get(movement.itemId);
     if (current && current.unit !== movement.unit) throw new Error("INCONSISTENT_STOCK_UNIT");
-    const sign = movement.direction === "in" ? 1 : movement.direction === "out" ? -1 : 0;
-    const next = (current?.quantity ?? 0) + sign * movement.quantity + (movement.direction === "adjustment" ? movement.quantity : 0);
+    const sign = stockDirection(movement.direction, movement.adjustment);
+    const next = (current?.quantity ?? 0) + sign * movement.quantity;
     if (next < -1e-9) throw new Error("INSUFFICIENT_STOCK");
     totals.set(movement.itemId, { itemId: movement.itemId, unit: movement.unit, quantity: next });
   }
