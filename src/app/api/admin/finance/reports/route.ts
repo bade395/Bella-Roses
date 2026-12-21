@@ -8,11 +8,17 @@ const q=(method:string,attribute?:string,values?:unknown[])=>JSON.stringify({met
 const dataOf=(r:Row):Row=>r.data&&typeof r.data==="object"?r.data as Row:r;
 const fail=(message:string,status=400)=>NextResponse.json({error:message},{status,headers:{"Cache-Control":"no-store"}});
 async function list(table:string,tenant:string,branch:string){
- const queries=[q("equal","tenant_id",[tenant]),q("equal","branch_id",[branch]),q("orderDesc","$createdAt"),q("limit",undefined,[500])];
  const key=process.env.APPWRITE_API_KEY;if(!APPWRITE_ENDPOINT||!APPWRITE_PROJECT_ID||!key)throw new Error("CONFIG");
- const response=await fetch(`${APPWRITE_ENDPOINT}/tablesdb/${DB}/tables/${table}/rows?${queries.map(x=>"queries[]="+encodeURIComponent(x)).join("&")}`,{headers:{"X-Appwrite-Project":APPWRITE_PROJECT_ID,"X-Appwrite-Key":key},cache:"no-store"});
- const payload=await response.json().catch(()=>({})) as Row;if(!response.ok){const e=new Error("APPWRITE");(e as Error&{status?:number}).status=response.status;throw e;}
- return Array.isArray(payload.rows)?payload.rows as Row[]:[];
+ const all:Row[]=[];let cursor:string|undefined;
+ for(let page=0;page<20;page++){
+  const queries=[q("equal","tenant_id",[tenant]),q("equal","branch_id",[branch]),q("orderDesc","$createdAt"),q("limit",undefined,[500]),...(cursor?[q("cursorAfter",undefined,[cursor])]:[])];
+  const response=await fetch(`${APPWRITE_ENDPOINT}/tablesdb/${DB}/tables/${table}/rows?${queries.map(x=>"queries[]="+encodeURIComponent(x)).join("&")}`,{headers:{"X-Appwrite-Project":APPWRITE_PROJECT_ID,"X-Appwrite-Key":key},cache:"no-store"});
+  const payload=await response.json().catch(()=>({})) as Row;if(!response.ok){const e=new Error("APPWRITE");(e as Error&{status?:number}).status=response.status;throw e;}
+  const batch=Array.isArray(payload.rows)?payload.rows as Row[]:[];
+  all.push(...batch);if(batch.length<500)return all;
+  const next=batch[batch.length-1]?.$id;if(typeof next!=="string"||next===cursor)throw new Error("REPORT_CURSOR_INVALID");cursor=next;
+ }
+ throw new Error("REPORT_ROW_LIMIT_EXCEEDED");
 }
 const debitNormal=new Set(["cash","bank","card_clearing","receivable","inventory_asset","expense"]);
 const creditNormal=new Set(["payable","equity","revenue"]);
