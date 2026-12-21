@@ -38,17 +38,22 @@ test("shift close exposes cash shortage or overage without silently adjusting it
   assert.equal(closed.varianceMinor, -1000);
 });
 
-test("refunds require explicit void permission, reason and idempotency key", () => {
+test("refunds require permission, reason, idempotency and remaining invoice balance", () => {
   const refund = createCashRefund({
     staff: owner, tenantId: "t1", branchId: "b1", actorId: "u1",
-    invoiceNo: "BR-1001", amount: 5, reason: "Wrong item",
-    idempotencyKey: "refund_request_12345",
+    invoiceNo: "BR-1001", amount: 5, originalInvoiceTotalMinor: 1000, alreadyRefundedMinor: 250,
+    reason: "Wrong item", idempotencyKey: "refund_request_12345",
   });
   assert.equal(refund.amountMinor, 500);
   assert.equal(refund.direction, "debit");
   assert.throws(() => createCashRefund({
+    staff: owner, tenantId: "t1", branchId: "b1", actorId: "u1",
+    invoiceNo: "BR-1001", amount: 8, originalInvoiceTotalMinor: 1000, alreadyRefundedMinor: 250,
+    reason: "Over refund", idempotencyKey: "refund_request_123456",
+  }), /REFUND_EXCEEDS_REMAINING_BALANCE/);
+  assert.throws(() => createCashRefund({
     staff: { ...owner, permissions: ["pos.use"] }, tenantId: "t1", branchId: "b1", actorId: "u1",
-    invoiceNo: "BR-1001", amount: 5, reason: "Wrong item",
-    idempotencyKey: "refund_request_12345",
+    invoiceNo: "BR-1001", amount: 5, originalInvoiceTotalMinor: 1000,
+    reason: "Wrong item", idempotencyKey: "refund_request_123456",
   }), /REFUND_FORBIDDEN/);
 });
