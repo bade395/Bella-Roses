@@ -5,7 +5,7 @@ export type PosStaff = {
 };
 export type PosSale = Readonly<{
   kind: "pos.sale"; idempotencyKey: string; invoice: InvoiceSnapshot;
-  payment: Readonly<{ method: string; amountMinor: number; status: "captured"; occurredAt: string }>;
+  payment: Readonly<{ method: string; amountMinor: number; status: "recorded"; occurredAt: string }>;
   ledger: Readonly<{ tenantId: string; branchId: string; actorId: string; reference: string; kind: string; amountMinor: number; direction: "credit"; occurredAt: string }>;
 }>;
 export function createPosSale(input: {
