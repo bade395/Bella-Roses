@@ -25,7 +25,7 @@ const modules: Module[] = [
   { group: "الموارد البشرية", title: "الموظفون والملفات", description: "بيانات العاملين والملفات الوظيفية.", href: "/admin/staff", status: "available" },
   { group: "الموارد البشرية", title: "الحضور والإجازات والرواتب", description: "البصمة والإجازات والسلف والخصومات ومسيرات الرواتب.", status: "planned" },
   { group: "المالية والتقارير", title: "التقارير التشغيلية", description: "تقارير الطلبات والمبيعات والأداء المتاحة حاليًا.", href: "/admin/reports", status: "available" },
-  { group: "المالية والتقارير", title: "الخزينة والحسابات", description: "الإيرادات والمصروفات والقيود والأرصدة.", status: "planned" },
+  { group: "المالية والتقارير", title: "الخزينة والحسابات", description: "الحسابات النقدية والبنكية وتصنيفات الإيرادات والمصروفات وسجل القيود.", href: "/admin/finance", status: "available" },
   { group: "الإدارة", title: "المستخدمون والصلاحيات", description: "إدارة وصول الموظفين حسب الدور والفرع.", href: "/admin/staff", status: "available" },
 ];
 
