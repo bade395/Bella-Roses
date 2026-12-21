@@ -9,6 +9,7 @@ type Category = { $id: string; name_ar: string; name_en?: string };
 type Shift = { $id: string; status: string; opening_cash: number; opened_at: string };
 type Invoice = { $id: string; invoice_number: string; total: number; payment_method: string; issued_at: string };
 type CartItem = { product: Product; quantity: number };
+type PendingCheckout = { key: string; payload: Record<string, unknown> };
 
 const money = (value: number) => new Intl.NumberFormat("ar-SA", { style: "currency", currency: "SAR" }).format(value || 0);
 
@@ -31,6 +32,7 @@ export default function PosPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingCheckout, setPendingCheckout] = useState<PendingCheckout | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -95,12 +97,17 @@ export default function PosPage() {
     if (result) setClosingCash("");
   }
   async function checkout() {
-    if (!shift || !cart.length) return;
-    const result = await action({
-      action: "invoice", shift_id: shift.$id, payment_method: payment, paid_amount: Number(paid || total),
-      discount: discountValue, items: cart.map(item => ({ product_id: item.product.$id, quantity: item.quantity })),
-    });
-    if (result) { setCart([]); setPaid(""); setDiscount("0"); }
+    if (!shift || !cart.length || saving) return;
+    const pending = pendingCheckout ?? {
+      key: crypto.randomUUID(),
+      payload: {
+        action: "invoice", shift_id: shift.$id, payment_method: payment, paid_amount: Number(paid || total),
+        discount: discountValue, items: cart.map(item => ({ product_id: item.product.$id, quantity: item.quantity })),
+      },
+    };
+    if (!pendingCheckout) setPendingCheckout(pending);
+    const result = await action({ ...pending.payload, idempotency_key: pending.key });
+    if (result) { setCart([]); setPaid(""); setDiscount("0"); setPendingCheckout(null); }
   }
 
   if (loading) return <main dir="rtl" className="min-h-screen bg-[#f7f5f2] p-8 text-[#493a32]">جارٍ تحميل نقطة البيع…</main>;
@@ -128,7 +135,7 @@ export default function PosPage() {
           <section className="rounded-2xl border border-[#e8ded7] bg-white p-5 shadow-sm">
             <div className="mb-4 flex flex-wrap gap-3"><input value={search} onChange={e => setSearch(e.target.value)} placeholder="ابحث عن صنف…" className="min-w-[220px] flex-1 rounded-xl border border-[#e5dbd4] px-4 py-3 outline-none focus:border-[#98715c]" /><select value={categoryId} onChange={e => setCategoryId(e.target.value)} className="rounded-xl border border-[#e5dbd4] px-3 py-3"><option value="all">كل الأقسام</option>{categories.map(category => <option key={category.$id} value={category.$id}>{category.name_ar}</option>)}</select></div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-              {filtered.map(product => <button key={product.$id} disabled={!shift || saving} onClick={() => add(product)} className="rounded-xl border border-[#eee6e0] p-4 text-right transition hover:border-[#a47e68] hover:bg-[#fcfaf8] disabled:opacity-50"><span className="block font-bold">{product.name_ar}</span><span className="mt-1 block text-xs text-[#8b7b72]">{product.name_en ?? ""}</span><span className="mt-3 block font-bold text-[#805a47]">{money(Number(product.price))}</span></button>)}
+              {filtered.map(product => <button key={product.$id} disabled={!shift || saving || Boolean(pendingCheckout)} onClick={() => add(product)} className="rounded-xl border border-[#eee6e0] p-4 text-right transition hover:border-[#a47e68] hover:bg-[#fcfaf8] disabled:opacity-50"><span className="block font-bold">{product.name_ar}</span><span className="mt-1 block text-xs text-[#8b7b72]">{product.name_en ?? ""}</span><span className="mt-3 block font-bold text-[#805a47]">{money(Number(product.price))}</span></button>)}
               {!filtered.length && <p className="col-span-full py-12 text-center text-sm text-[#8b7b72]">لا توجد أصناف مطابقة.</p>}
             </div>
           </section>
@@ -136,10 +143,10 @@ export default function PosPage() {
           <aside className="h-fit rounded-2xl border border-[#e8ded7] bg-white p-5 shadow-sm">
             <h2 className="text-xl font-bold">الفاتورة الحالية</h2>
             <div className="mt-4 max-h-72 space-y-3 overflow-auto">
-              {cart.map(item => <div key={item.product.$id} className="flex items-center justify-between gap-3 border-b border-[#f0eae5] pb-3"><div className="min-w-0"><p className="truncate font-semibold">{item.product.name_ar}</p><p className="text-xs text-[#8b7b72]">{money(Number(item.product.price))}</p></div><div className="flex items-center gap-2"><button onClick={() => changeQuantity(item.product.$id, -1)} className="h-8 w-8 rounded-lg bg-[#f3efeb]">−</button><span className="w-5 text-center">{item.quantity}</span><button onClick={() => changeQuantity(item.product.$id, 1)} className="h-8 w-8 rounded-lg bg-[#f3efeb]">+</button></div><strong className="text-sm">{money(Number(item.product.price) * item.quantity)}</strong></div>)}
+              {cart.map(item => <div key={item.product.$id} className="flex items-center justify-between gap-3 border-b border-[#f0eae5] pb-3"><div className="min-w-0"><p className="truncate font-semibold">{item.product.name_ar}</p><p className="text-xs text-[#8b7b72]">{money(Number(item.product.price))}</p></div><div className="flex items-center gap-2"><button disabled={Boolean(pendingCheckout)} onClick={() => changeQuantity(item.product.$id, -1)} className="h-8 w-8 rounded-lg bg-[#f3efeb]">−</button><span className="w-5 text-center">{item.quantity}</span><button disabled={Boolean(pendingCheckout)} onClick={() => changeQuantity(item.product.$id, 1)} className="h-8 w-8 rounded-lg bg-[#f3efeb]">+</button></div><strong className="text-sm">{money(Number(item.product.price) * item.quantity)}</strong></div>)}
               {!cart.length && <p className="py-8 text-center text-sm text-[#9b8d84]">اختر الأصناف لإضافتها للفاتورة.</p>}
             </div>
-            <div className="mt-4 space-y-3 border-t border-[#eee6e0] pt-4 text-sm"><div className="flex justify-between"><span>الإجمالي قبل الخصم</span><strong>{money(subtotal)}</strong></div><label className="flex items-center justify-between gap-3">الخصم<input type="number" min="0" max={subtotal} value={discount} onChange={e => setDiscount(e.target.value)} className="w-28 rounded-lg border border-[#ded4cd] px-2 py-1.5 text-left" /></label><div className="flex justify-between text-lg"><strong>المطلوب</strong><strong>{money(total)}</strong></div><label className="block">طريقة الدفع<select value={payment} onChange={e => setPayment(e.target.value)} className="mt-1 w-full rounded-lg border border-[#ded4cd] px-3 py-2"><option value="cash">نقدي</option><option value="card">بطاقة</option><option value="transfer">تحويل</option></select></label><label className="block">المبلغ المستلم<input type="number" min={total} value={paid} onChange={e => setPaid(e.target.value)} placeholder={String(total.toFixed(2))} className="mt-1 w-full rounded-lg border border-[#ded4cd] px-3 py-2" /></label><button disabled={!shift || !cart.length || saving || discountValue > subtotal || Number(paid || total) < total} onClick={checkout} className="w-full rounded-xl bg-[#704d3d] px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving ? "جارٍ إصدار الفاتورة…" : "إصدار الفاتورة وتسجيل الدفع"}</button></div>
+            <div className="mt-4 space-y-3 border-t border-[#eee6e0] pt-4 text-sm"><div className="flex justify-between"><span>الإجمالي قبل الخصم</span><strong>{money(subtotal)}</strong></div><label className="flex items-center justify-between gap-3">الخصم<input type="number" min="0" max={subtotal} value={discount} disabled={Boolean(pendingCheckout)} onChange={e => setDiscount(e.target.value)} className="w-28 rounded-lg border border-[#ded4cd] px-2 py-1.5 text-left" /></label><div className="flex justify-between text-lg"><strong>المطلوب</strong><strong>{money(total)}</strong></div><label className="block">طريقة الدفع<select value={payment} disabled={Boolean(pendingCheckout)} onChange={e => setPayment(e.target.value)} className="mt-1 w-full rounded-lg border border-[#ded4cd] px-3 py-2"><option value="cash">نقدي</option><option value="card">بطاقة</option><option value="transfer">تحويل</option></select></label><label className="block">المبلغ المستلم<input type="number" min={total} value={paid} disabled={Boolean(pendingCheckout)} onChange={e => setPaid(e.target.value)} placeholder={String(total.toFixed(2))} className="mt-1 w-full rounded-lg border border-[#ded4cd] px-3 py-2" /></label><button disabled={!shift || !cart.length || saving || (!pendingCheckout && (discountValue > subtotal || Number(paid || total) < total))} onClick={checkout} className="w-full rounded-xl bg-[#704d3d] px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">{saving ? "جارٍ إصدار الفاتورة…" : pendingCheckout ? "إعادة محاولة نفس الفاتورة" : "إصدار الفاتورة وتسجيل الدفع"}</button></div>
           </aside>
         </div>
 
