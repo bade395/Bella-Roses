@@ -41,7 +41,7 @@ export default function KitchenDisplayPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "تعذّر تحميل الطلبات.");
       const active = (data.orders ?? []).filter((order: Order) => ["new", "accepted", "preparing"].includes(order.status)) as Order[];
-      const details = await Promise.all(active.map(async (order) => {
+      const details: Ticket[] = await Promise.all(active.map(async (order): Promise<Ticket> => {
         try {
           const detailResponse = await fetch("/api/admin/orders?id=" + encodeURIComponent(order.$id), { cache: "no-store" });
           if (!detailResponse.ok) return { ...order, items: [], detailError: true };
