@@ -9,7 +9,12 @@ test("builds a balanced multi-line journal using integer halalas", () => {
  assert.equal(journal.totalDebitMinor,12500); assert.equal(journal.totalCreditMinor,12500); assert.equal(journal.lines.length,2);
 });
 
-test("rejects more than 99 lines so header plus lines stay within transaction limits", () => {\n const lines=Array.from({length:100},(_,i)=>({accountId:i===0?"cash":"sales",direction:i===0?"debit":"credit",amountMinor:100}));\n assert.throws(()=>buildBalancedJournal({...base,lines}),/INVALID_JOURNAL_LINES/);\n});\n\ntest("rejects unbalanced and one-sided journals", () => {
+test("rejects more than 99 lines so header plus lines stay within transaction limits", () => {
+ const lines=Array.from({length:100},(_,i)=>({accountId:i===0?"cash":"sales",direction:i===0?"debit":"credit",amountMinor:100}));
+ assert.throws(()=>buildBalancedJournal({...base,lines}),/INVALID_JOURNAL_LINES/);
+});
+
+test("rejects unbalanced and one-sided journals", () => {
  assert.throws(()=>buildBalancedJournal({...base,lines:[{accountId:"cash",direction:"debit",amountMinor:100},{accountId:"sales",direction:"credit",amountMinor:99}]}),/JOURNAL_NOT_BALANCED/);
  assert.throws(()=>buildBalancedJournal({...base,lines:[{accountId:"cash",direction:"debit",amountMinor:100}]}),/INVALID_JOURNAL_LINES/);
 });
