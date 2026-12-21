@@ -22,7 +22,7 @@ const modules: Module[] = [
   { group: "المخزون والمشتريات", title: "المخزون وحركات الأصناف", description: "أرصدة المخزون والتسويات والتوريد والصرف والهالك.", href: "/admin/inventory", status: "available" },
   { group: "المخزون والمشتريات", title: "المشتريات والموردون", description: "دليل الموردين وبيانات التواصل وشروط الدفع؛ دورة أوامر الشراء قيد الاستكمال.", href: "/admin/procurement", status: "available" },
   { group: "المخزون والمشتريات", title: "الهالك والتالف", description: "تسجيل الهالك وأسبابه وتأثيره على الرصيد.", status: "planned" },
-  { group: "الموارد البشرية", title: "الموظفون والملفات", description: "بيانات العاملين والملفات الوظيفية.", href: "/admin/staff", status: "available" },
+  { group: "الموارد البشرية", title: "ملفات الموظفين", description: "السجل الوظيفي وبيانات الموظفين ورواتبهم الأساسية.", href: "/admin/hr", status: "available" },
   { group: "الموارد البشرية", title: "الحضور والإجازات", description: "تسجيل الحضور والانصراف وطلبات الإجازات واعتمادها وإدارة بيانات الموظفين.", href: "/admin/hr", status: "available" },
   { group: "الموارد البشرية", title: "مسيرات الرواتب", description: "إنشاء مسيرات شهرية من الرواتب الأساسية ومراجعتها واعتمادها دون صرف آلي.", href: "/admin/payroll", status: "available" },
   { group: "المالية والتقارير", title: "التقارير التشغيلية", description: "تقارير الطلبات والمبيعات والأداء المتاحة حاليًا.", href: "/admin/reports", status: "available" },
