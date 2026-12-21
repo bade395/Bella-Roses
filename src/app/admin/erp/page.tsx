@@ -16,7 +16,7 @@ const modules: Module[] = [
   { group: "التشغيل اليومي", title: "إدارة الطلبات", description: "متابعة الطلبات الحالية والأرشيف وشاشة العرض.", href: "/admin/orders", status: "available" },
   { group: "التشغيل اليومي", title: "الطاولات وQR", description: "إدارة الطاولات وربطها بطلبات العملاء.", href: "/admin/tables", status: "available" },
   { group: "التشغيل اليومي", title: "الكاشير ونقاط البيع POS", description: "شاشة البيع والفواتير والورديات وإغلاق الصندوق.", href: "/admin/pos", status: "available" },
-  { group: "التشغيل اليومي", title: "شاشة المطبخ KDS", description: "استلام تذاكر التحضير وتحديث حالة التجهيز.", status: "planned" },
+  { group: "التشغيل اليومي", title: "شاشة المطبخ KDS", description: "استلام تذاكر التحضير وعرض تفاصيل الأصناف والكميات والملاحظات وتحديث حالة التجهيز.", href: "/admin/kitchen", status: "available" },
   { group: "المنيو والتكلفة", title: "إدارة المنيو والأصناف", description: "الأقسام والمنتجات والأسعار وصور المنتجات.", href: "/admin", status: "available" },
   { group: "المنيو والتكلفة", title: "الوصفات وتكلفة الأصناف", description: "ربط المنتجات بمكونات المخزون وإصدارات الوصفات وحساب التكلفة التقديرية.", href: "/admin/recipes", status: "available" },
   { group: "المخزون والمشتريات", title: "المخزون وحركات الأصناف", description: "أرصدة المخزون والتسويات والتوريد والصرف والهالك.", href: "/admin/inventory", status: "available" },
