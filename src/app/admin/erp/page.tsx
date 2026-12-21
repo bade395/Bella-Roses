@@ -19,7 +19,7 @@ const modules: Module[] = [
   { group: "التشغيل اليومي", title: "شاشة المطبخ KDS", description: "استلام تذاكر التحضير وتحديث حالة التجهيز.", status: "planned" },
   { group: "المنيو والتكلفة", title: "إدارة المنيو والأصناف", description: "الأقسام والمنتجات والأسعار وصور المنتجات.", href: "/admin", status: "available" },
   { group: "المنيو والتكلفة", title: "الوصفات وتكلفة الأصناف", description: "ربط المنتجات بمكونات الوصفة وحساب تكلفة الطبق.", status: "planned" },
-  { group: "المخزون والمشتريات", title: "المخزون وحركات الأصناف", description: "أرصدة المخزون والتسويات والتحويلات والجرد.", status: "planned" },
+  { group: "المخزون والمشتريات", title: "المخزون وحركات الأصناف", description: "أرصدة المخزون والتسويات والتوريد والصرف والهالك.", href: "/admin/inventory", status: "available" },
   { group: "المخزون والمشتريات", title: "المشتريات والموردون", description: "طلبات الشراء والاستلام وفواتير الموردين.", status: "planned" },
   { group: "المخزون والمشتريات", title: "الهالك والتالف", description: "تسجيل الهالك وأسبابه وتأثيره على الرصيد.", status: "planned" },
   { group: "الموارد البشرية", title: "الموظفون والملفات", description: "بيانات العاملين والملفات الوظيفية.", href: "/admin/staff", status: "available" },
@@ -44,7 +44,7 @@ export default function ErpHubPage() {
         const data = await response.json();
         if (!active) return;
         const permissions: string[] = data.staff?.permissions ?? [];
-        if (data.staff?.role === "owner" || permissions.includes("menu.manage") || permissions.includes("orders.view") || permissions.includes("reports.view")) {
+        if (data.staff?.role === "owner" || permissions.includes("menu.manage") || permissions.includes("orders.read") || permissions.includes("reports.read") || permissions.includes("pos.use") || permissions.includes("inventory.read")) {
           setAllowed(true);
         } else {
           router.replace("/admin/orders");
