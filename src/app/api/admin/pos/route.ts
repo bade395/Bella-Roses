@@ -6,7 +6,7 @@ import { getStaffUser } from "@/lib/staff-permissions";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const DB = process.env.BADE3_CORE_DATABASE_ID ?? process.env.NEXT_PUBLIC_APPWRITE_DATABASE_ID ?? "bella_roses";
-const TABLE = { shifts: "pos_shifts", invoices: "pos_invoices", items: "pos_invoice_items", products: "products", categories: "categories" } as const;
+const TABLE = { shifts: "pos_shifts", invoices: "pos_invoices", items: "pos_invoice_items", products: "products", categories: "categories", recipes: "menu_recipes", inventory: "inventory_items", movements: "inventory_movements" } as const;
 
 function fail(message: string, status = 400) { return NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } }); }
 function sameOrigin(request: Request) { const origin = request.headers.get("origin"); return Boolean(origin && origin === new URL(request.url).origin); }
@@ -32,13 +32,28 @@ async function appwrite(path: string, init: RequestInit = {}) {
   return payload;
 }
 function rows(payload: Record<string, unknown>) { return Array.isArray(payload.rows) ? payload.rows as Record<string, unknown>[] : []; }
-async function list(table: string, tenantId: string, branchId?: string, extra: string[] = []) {
-  const qs = [query("equal", "tenant_id", [tenantId]), ...(branchId ? [query("equal", "branch_id", [branchId])] : []), ...extra, query("orderDesc", "$createdAt"), query("limit", undefined, [100])];
+async function list(table: string, tenantId: string, branchId?: string, extra: string[] = [], limit = 100) {
+  const qs = [query("equal", "tenant_id", [tenantId]), ...(branchId ? [query("equal", "branch_id", [branchId])] : []), ...extra, query("orderDesc", "$createdAt"), query("limit", undefined, [limit])];
   return rows(await appwrite(`/tablesdb/${DB}/tables/${table}/rows?${qs.map(v => "queries[]=" + encodeURIComponent(v)).join("&")}`));
 }
 async function getRow(table: string, id: string) { return appwrite(`/tablesdb/${DB}/tables/${table}/rows/${encodeURIComponent(id)}`); }
 async function createRow(table: string, data: Record<string, unknown>) {
   return appwrite(`/tablesdb/${DB}/tables/${table}/rows`, { method: "POST", body: JSON.stringify({ rowId: randomUUID(), data }) });
+}
+async function transact(operations: Array<Record<string, unknown>>) {
+  const transaction = await appwrite("/tablesdb/transactions", { method: "POST", body: JSON.stringify({ ttl: 60 }) });
+  const id = String(transaction.$id ?? "");
+  if (!id) throw new Error("POS_TRANSACTION_CREATE");
+  try {
+    await appwrite(`/tablesdb/transactions/${encodeURIComponent(id)}/operations`, { method: "POST", body: JSON.stringify({ operations }) });
+    await appwrite(`/tablesdb/transactions/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ commit: true }) });
+  } catch (error) {
+    await appwrite(`/tablesdb/transactions/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ rollback: true }) }).catch(() => null);
+    throw error;
+  }
+}
+async function rowsByInvoice(tenantId: string, branchId: string, invoiceId: string) {
+  return list(TABLE.items, tenantId, branchId, [query("equal", "invoice_id", [invoiceId])], 100);
 }
 function parseBody(value: unknown): Record<string, unknown> | null { return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null; }
 
@@ -113,6 +128,14 @@ export async function POST(request: Request) {
 
     if (body.action === "invoice") {
       if (!validId(body.shift_id) || !Array.isArray(body.items) || body.items.length < 1 || body.items.length > 50) return fail("أضف أصنافًا صحيحة للفاتورة.");
+      const idempotencyKey = typeof body.idempotency_key === "string" ? body.idempotency_key : "";
+      if (!/^[A-Za-z0-9._-]{16,64}$/.test(idempotencyKey)) return fail("مفتاح الفاتورة غير صالح. أعد المحاولة من شاشة الكاشير.");
+      const prior = await list(TABLE.invoices, staff.tenantId, branchId, [query("equal", "idempotency_key", [idempotencyKey])], 2);
+      if (prior.length) {
+        const existing = prior[0];
+        const existingItems = await rowsByInvoice(staff.tenantId, branchId, String(existing.$id));
+        return NextResponse.json({ invoice: { ...existing, ...rowData(existing) }, items: existingItems.map(row => ({ ...row, ...rowData(row) })), duplicate: true });
+      }
       const shiftResponse = await getRow(TABLE.shifts, body.shift_id);
       const shift = rowData(shiftResponse);
       if (shiftResponse.$id !== body.shift_id || shift.tenant_id !== staff.tenantId || shift.branch_id !== branchId || shift.status !== "open") return fail("افتح وردية قبل تسجيل الفواتير.", 409);
@@ -138,17 +161,71 @@ export async function POST(request: Request) {
       if (!["cash", "card", "transfer"].includes(String(paymentMethod))) return fail("طريقة الدفع غير مدعومة.");
       const paidAmount = Number(body.paid_amount);
       if (!Number.isFinite(paidAmount) || paidAmount < total || paidAmount > 100000000) return fail("المبلغ المدفوع أقل من إجمالي الفاتورة أو غير صالح.");
-      const invoiceNumber = `BR-${new Date().toISOString().slice(0,10).replaceAll("-","")}-${randomUUID().slice(0,8).toUpperCase()}`;
-      const invoice = await createRow(TABLE.invoices, {
+
+      const invoiceId = randomUUID();
+      const invoiceNumber = `BR-${new Date().toISOString().slice(0,10).replaceAll("-","")}-${invoiceId.slice(0,8).toUpperCase()}`;
+      const issuedAt = new Date().toISOString();
+      const invoiceData = {
         tenant_id: staff.tenantId, branch_id: branchId, shift_id: body.shift_id, invoice_number: invoiceNumber,
         cashier_id: staff.id, status: "paid", payment_method: paymentMethod, subtotal, discount, tax, total,
         paid_amount: paidAmount, change_amount: Math.round((paidAmount - total) * 100) / 100,
-        notes: typeof body.notes === "string" ? body.notes.slice(0,500) : "", issued_at: new Date().toISOString(),
-      });
-      const invoiceId = String(invoice.$id ?? "");
-      if (!validId(invoiceId)) throw new Error("INVOICE_ID");
-      for (const item of normalized) await createRow(TABLE.items, { tenant_id: staff.tenantId, branch_id: branchId, invoice_id: invoiceId, ...item });
-      return NextResponse.json({ invoice, items: normalized }, { status: 201 });
+        idempotency_key: idempotencyKey,
+        notes: typeof body.notes === "string" ? body.notes.slice(0,500) : "", issued_at: issuedAt,
+      };
+      const operations: Array<Record<string, unknown>> = [
+        { action: "create", databaseId: DB, tableId: TABLE.invoices, rowId: invoiceId, data: invoiceData },
+      ];
+      const invoiceItems = normalized.map(item => ({ tenant_id: staff.tenantId, branch_id: branchId, invoice_id: invoiceId, ...item }));
+      for (const item of invoiceItems) operations.push({ action: "create", databaseId: DB, tableId: TABLE.items, rowId: randomUUID(), data: item });
+
+      const [recipeRows, inventoryRows] = await Promise.all([
+        list(TABLE.recipes, staff.tenantId, branchId, [query("equal", "is_active", [true])], 500),
+        list(TABLE.inventory, staff.tenantId, branchId, [query("equal", "is_active", [true])], 500),
+      ]);
+      const recipeMap = new Map<string, Array<Record<string, unknown>>>();
+      for (const raw of recipeRows) {
+        const recipe = rowData(raw);
+        if (recipe.is_active !== true || !validId(recipe.product_id) || !validId(recipe.inventory_item_id)) continue;
+        const lines = recipeMap.get(recipe.product_id) ?? [];
+        lines.push(recipe); recipeMap.set(recipe.product_id, lines);
+      }
+      const stockMap = new Map(inventoryRows.map(raw => [String(raw.$id), { data: rowData(raw) }]));
+      const consumption = new Map<string, number>();
+      for (const sold of normalized) {
+        for (const ingredient of recipeMap.get(String(sold.product_id)) ?? []) {
+          const itemId = String(ingredient.inventory_item_id);
+          const needed = Number(ingredient.quantity) * Number(sold.quantity);
+          if (!Number.isFinite(needed) || needed <= 0) return fail("توجد كمية مكون غير صالحة في وصفة أحد المنتجات.");
+          consumption.set(itemId, (consumption.get(itemId) ?? 0) + needed);
+        }
+      }
+      for (const [itemId, needed] of consumption) {
+        const stock = stockMap.get(itemId);
+        if (!stock || stock.data.tenant_id !== staff.tenantId || stock.data.branch_id !== branchId || stock.data.is_active === false) return fail("أحد مكونات الوصفة غير موجود في مخزون هذا الفرع.", 409);
+        const onHand = Number(stock.data.stock_on_hand ?? 0);
+        const unitCost = Number(stock.data.average_cost ?? 0);
+        if (!Number.isFinite(onHand) || !Number.isFinite(unitCost) || unitCost < 0) return fail("بيانات رصيد أحد مكونات المخزون غير صالحة.", 409);
+        if (onHand + 1e-9 < needed) return fail(`المخزون غير كافٍ للمكون: ${String(stock.data.name ?? "مكون")}. المتاح ${onHand} والمطلوب ${needed}.`, 409);
+        const balanceAfter = Math.round((onHand - needed) * 1e6) / 1e6;
+        operations.push({ action: "update", databaseId: DB, tableId: TABLE.inventory, rowId: itemId, data: { stock_on_hand: balanceAfter } });
+        operations.push({
+          action: "create", databaseId: DB, tableId: TABLE.movements, rowId: randomUUID(),
+          data: { tenant_id: staff.tenantId, branch_id: branchId, item_id: itemId, movement_type: "usage", quantity: needed, unit_cost: unitCost, balance_after: balanceAfter, reference: invoiceNumber, notes: `استهلاك وصفة من فاتورة POS ${invoiceNumber}`, created_by: staff.id, occurred_at: issuedAt },
+        });
+      }
+      if (operations.length > 100) return fail("الفاتورة تحتوي على عدد مكونات كبير. قسّمها إلى فواتير أصغر.");
+      try {
+        await transact(operations);
+      } catch (error) {
+        const retry = await list(TABLE.invoices, staff.tenantId, branchId, [query("equal", "idempotency_key", [idempotencyKey])], 2).catch(() => []);
+        if (retry.length) {
+          const existing = retry[0];
+          const existingItems = await rowsByInvoice(staff.tenantId, branchId, String(existing.$id));
+          return NextResponse.json({ invoice: { ...existing, ...rowData(existing) }, items: existingItems.map(row => ({ ...row, ...rowData(row) })), duplicate: true });
+        }
+        throw error;
+      }
+      return NextResponse.json({ invoice: { $id: invoiceId, ...invoiceData }, items: invoiceItems, inventory_consumption: [...consumption.entries()].map(([item_id, quantity]) => ({ item_id, quantity })) }, { status: 201 });
     }
     return fail("نوع العملية غير معروف.");
   } catch (error) {
