@@ -6,7 +6,7 @@ const safeText = (value, code, max = 500) => {
 export function buildBalancedJournal({ tenantId, branchId, actorId, sourceType, sourceId, description = "", idempotencyKey, lines }) {
   for (const [value, code] of [[tenantId,"INVALID_TENANT"],[branchId,"INVALID_BRANCH"],[actorId,"INVALID_ACTOR"],[sourceType,"INVALID_SOURCE_TYPE"],[sourceId,"INVALID_SOURCE_ID"],[idempotencyKey,"INVALID_IDEMPOTENCY_KEY"]]) safeText(value,code,80);
   if (!/^[A-Za-z0-9_-]{16,80}$/.test(idempotencyKey)) throw new Error("INVALID_IDEMPOTENCY_KEY");
-  if (!Array.isArray(lines) || lines.length < 2 || lines.length > 100) throw new Error("INVALID_JOURNAL_LINES");
+  if (!Array.isArray(lines) || lines.length < 2 || lines.length > 99) throw new Error("INVALID_JOURNAL_LINES");
   let debit = 0, credit = 0;
   const normalized = lines.map((line) => {
     const accountId = safeText(line?.accountId,"INVALID_ACCOUNT",36);
