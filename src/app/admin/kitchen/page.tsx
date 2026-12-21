@@ -130,7 +130,7 @@ export default function KitchenDisplayPage() {
                     )) : <p className="text-sm text-white/45">لا توجد تفاصيل أصناف.</p>}
                     {ticket.notes ? <div className="rounded-lg bg-amber-300/10 p-3 text-sm text-amber-100">ملاحظات الطلب: {ticket.notes}</div> : null}
                   </div>
-                  {canManage ? <div className="border-t border-white/10 p-4"><button type="button" disabled={!actionStatus || saving === ticket.$id || ticket.detailError} onClick={() => void move(ticket, actionStatus)} className="w-full rounded-xl bg-amber-300 px-4 py-3 font-bold text-[#201b12] transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-40">{saving === ticket.$id ? "جارٍ الحفظ..." : ticket.status === "preparing" ? "تم التجهيز · إرسال للخدمة" : "بدء التحضير"}</button></div> : null}
+                  {canManage ? <div className="border-t border-white/10 p-4"><button type="button" disabled={!actionStatus || saving === ticket.$id || ticket.detailError} onClick={() => void move(ticket, actionStatus)} className="w-full rounded-xl bg-amber-300 px-4 py-3 font-bold text-[#201b12] transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-40">{saving === ticket.$id ? "جارٍ الحفظ..." : ticket.status === "new" ? "استلام الطلب" : ticket.status === "accepted" ? "بدء التحضير" : "تم التجهيز · إرسال للخدمة"}</button></div> : null}
                 </article>
               );
             })}
