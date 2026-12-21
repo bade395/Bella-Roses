@@ -21,7 +21,7 @@ export function createPosSale({ staff, tenantId, branchId, actorId, invoiceNo, p
     payment: Object.freeze({
       method: paymentMethod,
       amountMinor: invoice.totalMinor,
-      status: "captured",
+      status: "recorded",
       occurredAt: invoice.occurredAt,
     }),
     ledger: Object.freeze({
