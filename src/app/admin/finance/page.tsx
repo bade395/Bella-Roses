@@ -7,7 +7,7 @@ type Account = { $id: string; name: string; account_type: string; currency: stri
 type Category = { $id: string; name: string; direction: "income" | "expense"; is_active: boolean };
 type Entry = { $id: string; account_id: string; direction: "debit" | "credit"; amount_minor: number; description: string; entry_number: string; $createdAt?: string };
 const money = (minor: number) => new Intl.NumberFormat("ar-SA", { style: "currency", currency: "SAR" }).format((minor || 0) / 100);
-const accountTypes = [["cash","نقدي"],["bank","بنكي"],["card_clearing","تسويات البطاقات"]];
+const accountTypes = [["cash","نقدي"],["bank","بنكي"],["card_clearing","تسويات البطاقات"],["receivable","ذمم مدينة"],["payable","ذمم دائنة"],["expense","مصروفات"],["revenue","إيرادات"],["equity","حقوق ملكية"]];
 export default function FinancePage() {
   const router = useRouter();
   const [accounts,setAccounts]=useState<Account[]>([]),[categories,setCategories]=useState<Category[]>([]),[entries,setEntries]=useState<Entry[]>([]),[balances,setBalances]=useState<Record<string,number>>({});
