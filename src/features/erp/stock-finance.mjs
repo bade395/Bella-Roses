@@ -9,7 +9,7 @@ function permission(staff, value) {
   if (!staff || staff.readOnly || !staff.permissions?.includes(value)) throw new Error("PERMISSION_DENIED");
 }
 
-export function postInventoryMovement({ staff, tenantId, branchId, actorId, itemId, quantity, unit, direction, reason, reference, idempotencyKey, occurredAt }) {
+export function postInventoryMovement({ staff, tenantId, branchId, actorId, itemId, quantity, unit, direction, adjustment = null, reason, reference, idempotencyKey, occurredAt }) {
   assertBranchAccess(staff, tenantId, branchId);
   permission(staff, "inventory.manage");
   if (staff.id !== actorId) throw new Error("ACTOR_MISMATCH");
@@ -21,7 +21,7 @@ export function postInventoryMovement({ staff, tenantId, branchId, actorId, item
     direction, reason: text(reason, "STOCK_REASON_REQUIRED", 240),
     reference: reference ? text(reference, "INVALID_STOCK_REFERENCE", 80) : null,
   });
-  return Object.freeze({ ...movement, occurredAt: occurredAt ?? movement.occurredAt, idempotencyKey });
+  if (direction === "adjustment" && !["increase", "decrease"].includes(adjustment)) throw new Error("INVALID_ADJUSTMENT_DIRECTION");\n  return Object.freeze({ ...movement, adjustment: direction === "adjustment" ? adjustment : null, occurredAt: occurredAt ?? movement.occurredAt, idempotencyKey });
 }
 
 export function calculateStockBalance(movements) {
