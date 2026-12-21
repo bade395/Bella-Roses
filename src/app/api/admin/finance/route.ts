@@ -85,7 +85,7 @@ export async function POST(request: Request) {
     if (body.action === "create_account") {
       const name = typeof body.name === "string" ? body.name.trim() : "";
       const type = String(body.account_type ?? "");
-      if (!name || name.length > 120 || !["cash", "bank", "card_clearing", "receivable", "payable", "expense", "revenue", "equity"].includes(type)) return fail("اسم الحساب ونوعه مطلوبان.");
+      if (!name || name.length > 120 || !["cash", "bank", "card_clearing", "receivable", "payable", "expense", "revenue", "equity", "inventory_asset"].includes(type)) return fail("اسم الحساب ونوعه مطلوبان.");
       const accounts = await list(T.accounts, staff.tenantId, branch);
       if (accounts.some(r => rowData(r).name === name)) return fail("يوجد حساب بنفس الاسم في هذا الفرع.", 409);
       const id = randomUUID();
