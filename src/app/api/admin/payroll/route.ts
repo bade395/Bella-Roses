@@ -1,4 +1,4 @@
-import { calculatePayrollLine, isPayrollPeriod, summarizePayroll } from "@/features/erp/payroll";
+import { calculatePayrollLine, isPayrollPeriod, summarizePayroll } from "@/features/erp/payroll.mjs";
 import {NextResponse} from "next/server";
 import {randomUUID} from "node:crypto";
 import {APPWRITE_ENDPOINT,APPWRITE_PROJECT_ID} from "@/lib/admin-auth";
