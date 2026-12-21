@@ -41,6 +41,14 @@ export async function GET(request: Request) {
   const branch = requested && staff.branchIds.includes(requested) ? requested : staff.branchIds[0];
   if (!branch) return fail("لا يوجد فرع مفعّل لحسابك.", 403);
   try {
+    const orderId = new URL(request.url).searchParams.get("order_id");
+    if (orderId) {
+      if (!idOk(orderId)) return fail("رقم أمر الشراء غير صالح.");
+      const orderRow = await get(TABLES.orders, orderId), order = dataOf(orderRow);
+      if (order.tenant_id !== staff.tenantId || order.branch_id !== branch) return fail("أمر الشراء غير موجود.", 404);
+      const lineRows = await list(TABLES.lines, staff.tenantId, branch, orderId);
+      return NextResponse.json({ order: { $id: orderId, ...order }, items: lineRows.map(row => ({ $id: row.$id, ...dataOf(row) })) }, { headers: { "Cache-Control": "no-store" } });
+    }
     const [orders, suppliers] = await Promise.all([list(TABLES.orders, staff.tenantId, branch), list(TABLES.suppliers, staff.tenantId, branch)]);
     const supplierNames = new Map(suppliers.map(row => { const d = dataOf(row); return [String(row.$id), String(d.name ?? "")]; }));
     return NextResponse.json({ branchId: branch, orders: orders.map(row => { const d = dataOf(row); return { $id: row.$id, ...d, supplier_name: supplierNames.get(String(d.supplier_id)) ?? "مورد غير معروف" }; }) }, { headers: { "Cache-Control": "no-store" } });
