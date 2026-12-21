@@ -17,6 +17,7 @@ const SPECS = {
   purchase_payable: { label: "الموردون / ذمم دائنة", types: ["payable"] },
   payroll_expense: { label: "مصروف الرواتب", types: ["expense"] },
   payroll_payable: { label: "رواتب مستحقة", types: ["payable"] },
+  payroll_deductions_payable: { label: "استقطاعات رواتب مستحقة", types: ["payable"] },
 } as const;
 type MappingKey = keyof typeof SPECS;
 const fail = (message: string, status = 400) => NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });
