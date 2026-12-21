@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 type Supplier = { $id: string; name: string; code?: string; phone?: string; email?: string; payment_terms?: string };
 type InventoryItem = { $id: string; name: string; sku?: string; unit?: string; stock_on_hand?: number };
 type PurchaseOrder = { $id: string; order_number: string; supplier_name: string; status: string; total: number; $createdAt?: string };
-type DraftLine = { inventory_item_id: string; quantity: string; unit_cost: string };\ntype ReceiveLine = { $id: string; item_name_snapshot: string; unit_snapshot: string; quantity_ordered: number; quantity_received: number; receive_now: string };
+type DraftLine = { inventory_item_id: string; quantity: string; unit_cost: string };
+type ReceiveLine = { $id: string; item_name_snapshot: string; unit_snapshot: string; quantity_ordered: number; quantity_received: number; receive_now: string };
 const money = (value: number) => new Intl.NumberFormat("ar-SA", { style: "currency", currency: "SAR" }).format(value || 0);
 export default function ProcurementPage() {
   const router = useRouter();
@@ -30,7 +31,11 @@ export default function ProcurementPage() {
   const [draftLines, setDraftLines] = useState<DraftLine[]>([{ inventory_item_id: "", quantity: "1", unit_cost: "0" }]);
   const [taxRate, setTaxRate] = useState("15");
   const [orderNotes, setOrderNotes] = useState("");
-  const [expectedAt, setExpectedAt] = useState("");\n  const [receivingOrder, setReceivingOrder] = useState<PurchaseOrder | null>(null);\n  const [receiveLines, setReceiveLines] = useState<ReceiveLine[]>([]);\n  const [actionBusy, setActionBusy] = useState(false);\n  const [receiptRequestId, setReceiptRequestId] = useState("");
+  const [expectedAt, setExpectedAt] = useState("");
+  const [receivingOrder, setReceivingOrder] = useState<PurchaseOrder | null>(null);
+  const [receiveLines, setReceiveLines] = useState<ReceiveLine[]>([]);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [receiptRequestId, setReceiptRequestId] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
