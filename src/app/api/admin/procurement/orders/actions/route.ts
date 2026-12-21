@@ -59,7 +59,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return fail("مصدر الطلب غير موثوق.", 403);
   const body = obj(await request.json().catch(() => null));
-  if (!body || !validId(body.branch_id) || !validId(body.order_id) || !["approve", "receive"].includes(String(body.action))) return fail("بيانات العملية غير صالحة.");
+  if (!body || !validId(body.branch_id) || !validId(body.order_id) || !["approve", "receive"].includes(String(body.action)) || (body.action === "receive" && !validId(body.receipt_id))) return fail("بيانات العملية غير صالحة.");
   const staff = await getStaffUser("procurement.manage");
   if (!staff || staff.readOnly || !staff.branchIds.includes(body.branch_id)) return fail("لا تملك صلاحية تنفيذ العملية على هذا الفرع.", 403);
   try {
@@ -72,13 +72,13 @@ export async function POST(request: Request) {
     }
     if (order.status !== "approved" && order.status !== "partially_received") return fail("اعتمد أمر الشراء قبل تسجيل الاستلام.", 409);
     if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 25) return fail("أدخل كميات الأصناف المستلمة.");
-    const [lineRows, inventoryRows] = await Promise.all([
+    const receiptId = String(body.receipt_id);\n    try {\n      const priorReceipt = await get(T.receipts, receiptId);\n      const prior = dataOf(priorReceipt);\n      if (prior.tenant_id === staff.tenantId && prior.branch_id === body.branch_id && prior.purchase_order_id === body.order_id && prior.status === "posted") return NextResponse.json({ receipt_id: receiptId, status: "already_posted", message: "سند الاستلام مسجل بالفعل؛ لم تتم إضافة الكميات مرة أخرى." });\n      return fail("معرّف سند الاستلام مستخدم مسبقًا.", 409);\n    } catch (error) { if ((error as Error & { status?: number }).status !== 404) throw error; }\n    const [lineRows, inventoryRows] = await Promise.all([
       list(T.lines, staff.tenantId, String(body.branch_id), String(body.order_id)),
       db(`/tablesdb/${DB}/tables/inventory_items/rows?${[q("equal","tenant_id",[staff.tenantId]),q("equal","branch_id",[body.branch_id]),q("limit",undefined,[200])].map(x=>"queries[]="+encodeURIComponent(x)).join("&")}`)
     ]);
     const lines = new Map(lineRows.map(row => [String(row.$id), dataOf(row)]));
     const inventory = new Map((Array.isArray(inventoryRows.rows) ? inventoryRows.rows as Row[] : []).map(row => [String(row.$id), dataOf(row)]));
-    const seen = new Set<string>(), operations: Row[] = [], receiptId = randomUUID(), now = new Date().toISOString();
+    const seen = new Set<string>(), operations: Row[] = [], now = new Date().toISOString();
     let receiptTotal = 0, hasRemaining = false;
     for (const raw of body.items) {
       const entry = obj(raw);
