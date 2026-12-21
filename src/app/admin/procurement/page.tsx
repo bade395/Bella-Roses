@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 type Supplier = { $id: string; name: string; code?: string; phone?: string; email?: string; payment_terms?: string };
 type InventoryItem = { $id: string; name: string; sku?: string; unit?: string; stock_on_hand?: number };
 type PurchaseOrder = { $id: string; order_number: string; supplier_name: string; status: string; total: number; $createdAt?: string };
-type DraftLine = { inventory_item_id: string; quantity: string; unit_cost: string };
+type DraftLine = { inventory_item_id: string; quantity: string; unit_cost: string };\ntype ReceiveLine = { $id: string; item_name_snapshot: string; unit_snapshot: string; quantity_ordered: number; quantity_received: number; receive_now: string };
 const money = (value: number) => new Intl.NumberFormat("ar-SA", { style: "currency", currency: "SAR" }).format(value || 0);
 export default function ProcurementPage() {
   const router = useRouter();
@@ -30,7 +30,7 @@ export default function ProcurementPage() {
   const [draftLines, setDraftLines] = useState<DraftLine[]>([{ inventory_item_id: "", quantity: "1", unit_cost: "0" }]);
   const [taxRate, setTaxRate] = useState("15");
   const [orderNotes, setOrderNotes] = useState("");
-  const [expectedAt, setExpectedAt] = useState("");
+  const [expectedAt, setExpectedAt] = useState("");\n  const [receivingOrder, setReceivingOrder] = useState<PurchaseOrder | null>(null);\n  const [receiveLines, setReceiveLines] = useState<ReceiveLine[]>([]);\n  const [actionBusy, setActionBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -53,6 +53,43 @@ export default function ProcurementPage() {
   }, [router]);
   useEffect(() => { void load(); }, [load]);
 
+  async function approveOrder(order: PurchaseOrder) {
+    if (!window.confirm(`اعتماد أمر الشراء ${order.order_number}؟`)) return;
+    setActionBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/admin/procurement/orders/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "approve", branch_id: branchId, order_id: order.$id }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذّر اعتماد الأمر.");
+      setNotice(data.message || "تم اعتماد أمر الشراء."); await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذّر اعتماد الأمر."); }
+    finally { setActionBusy(false); }
+  }
+  async function openReceiving(order: PurchaseOrder) {
+    setActionBusy(true); setError("");
+    try {
+      const response = await fetch(`/api/admin/procurement/orders?order_id=${encodeURIComponent(order.$id)}&branch_id=${encodeURIComponent(branchId)}`, { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذّر تحميل بنود الأمر.");
+      setReceivingOrder(order);
+      setReceiveLines((data.items || []).map((line: Record<string, unknown>) => ({ $id: String(line.$id), item_name_snapshot: String(line.item_name_snapshot), unit_snapshot: String(line.unit_snapshot), quantity_ordered: Number(line.quantity_ordered), quantity_received: Number(line.quantity_received || 0), receive_now: "" })));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذّر تحميل بنود الأمر."); }
+    finally { setActionBusy(false); }
+  }
+  async function submitReceiving(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!receivingOrder) return;
+    const picked = receiveLines.filter(line => Number(line.receive_now) > 0);
+    if (!picked.length) { setError("أدخل كمية مستلمة لصنف واحد على الأقل."); return; }
+    if (picked.length > 25) { setError("يمكن تسجيل 25 بندًا كحد أقصى في سند الاستلام الواحد."); return; }
+    setActionBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/admin/procurement/orders/actions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "receive", branch_id: branchId, order_id: receivingOrder.$id, items: picked.map(line => ({ line_id: line.$id, quantity: Number(line.receive_now) })) }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذّر تسجيل الاستلام.");
+      setNotice(data.message || "تم تسجيل الاستلام.");
+      setReceivingOrder(null); setReceiveLines([]); await load();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذّر تسجيل الاستلام."); }
+    finally { setActionBusy(false); }
+  }
   async function addSupplier(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setError(""); setNotice("");
     try {
@@ -91,7 +128,7 @@ export default function ProcurementPage() {
       {notice && <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</div>}
       <section className="mb-5 rounded-2xl border border-[#e8ded7] bg-white p-5 shadow-sm">
         <div className="mb-4 flex items-center justify-between"><h2 className="text-xl font-bold">أوامر الشراء</h2><span className="rounded-full bg-[#f5eee9] px-3 py-1 text-sm">{orders.length} أمر</span></div>
-        {loading ? <p className="py-6 text-center text-[#81736a]">جارٍ تحميل البيانات…</p> : <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-right text-sm"><thead className="text-[#8b7b72]"><tr><th className="pb-3">رقم الأمر</th><th className="pb-3">المورد</th><th className="pb-3">التاريخ</th><th className="pb-3">الإجمالي</th><th className="pb-3">الحالة</th></tr></thead><tbody>{orders.map(order => <tr key={order.$id} className="border-t border-[#f0eae5]"><td className="py-3 font-semibold">{order.order_number}</td><td>{order.supplier_name}</td><td>{order.$createdAt ? new Date(order.$createdAt).toLocaleDateString("ar-SA") : "—"}</td><td>{money(order.total)}</td><td><span className="rounded-full bg-amber-50 px-2 py-1 text-xs text-amber-800">{order.status === "draft" ? "مسودة" : order.status}</span></td></tr>)}{!orders.length && <tr><td colSpan={5} className="py-8 text-center text-[#9b8d84]">لا توجد أوامر شراء حتى الآن.</td></tr>}</tbody></table></div>}
+        {loading ? <p className="py-6 text-center text-[#81736a]">جارٍ تحميل البيانات…</p> : <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-right text-sm"><thead className="text-[#8b7b72]"><tr><th className="pb-3">رقم الأمر</th><th className="pb-3">المورد</th><th className="pb-3">التاريخ</th><th className="pb-3">الإجمالي</th><th className="pb-3">الحالة</th></tr></thead><tbody>{orders.map(order => <tr key={order.$id} className="border-t border-[#f0eae5]"><td className="py-3 font-semibold">{order.order_number}</td><td>{order.supplier_name}</td><td>{order.$createdAt ? new Date(order.$createdAt).toLocaleDateString("ar-SA") : "—"}</td><td>{money(order.total)}</td><td><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-amber-50 px-2 py-1 text-xs text-amber-800">{({draft:"مسودة",approved:"معتمد",partially_received:"استلام جزئي",received:"مستلم",cancelled:"ملغي"} as Record<string,string>)[order.status] || order.status}</span>{order.status === "draft" && <button type="button" disabled={actionBusy} onClick={()=>void approveOrder(order)} className="rounded-lg bg-[#704d3d] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">اعتماد</button>}{["approved","partially_received"].includes(order.status) && <button type="button" disabled={actionBusy} onClick={()=>void openReceiving(order)} className="rounded-lg border border-[#bca99c] px-3 py-1.5 text-xs font-semibold disabled:opacity-50">تسجيل استلام</button>}</div></td></tr>)}{!orders.length && <tr><td colSpan={5} className="py-8 text-center text-[#9b8d84]">لا توجد أوامر شراء حتى الآن.</td></tr>}</tbody></table></div>}
       </section>
       <div className="grid gap-5 xl:grid-cols-2">
         <form onSubmit={createOrder} className="rounded-2xl border border-[#e8ded7] bg-white p-5 shadow-sm">
@@ -139,7 +176,7 @@ export default function ProcurementPage() {
               <button disabled={saving || !branchId} className="w-full rounded-xl bg-[#704d3d] px-4 py-3 font-bold text-white disabled:opacity-50">{saving ? "جارٍ الحفظ…" : "حفظ المورد"}</button>
             </div>
           </form>
-          <section className="rounded-2xl border border-[#ead8bd] bg-[#fffaf2] p-4 text-sm leading-7 text-[#72583f]">الاستلام واعتماد أوامر الشراء غير مفعّلين بعد. الأوامر المحفوظة مسودات فقط، ولا تُرحّل أي كمية للمخزون تلقائيًا.</section>
+          <section className="rounded-2xl border border-[#ead8bd] bg-[#fffaf2] p-4 text-sm leading-7 text-[#72583f]">اعتمد أمر الشراء أولًا، ثم سجّل الكميات المستلمة. كل سند استلام يحدّث رصيد المخزون وحركة الصنف وأمر الشراء داخل معاملة واحدة.</section>
         </div>
       </div>
     </div>
