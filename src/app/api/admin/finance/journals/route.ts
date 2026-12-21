@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID } from "@/lib/admin-auth";
 import { getStaffUser } from "@/lib/staff-permissions";
-import { buildBalancedJournal } from "@/features/erp/journals";
+import { buildBalancedJournal } from "@/features/erp/journals.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
